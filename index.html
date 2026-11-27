@@ -1,0 +1,3319 @@
+<!DOCTYPE html>
+<html lang="en" class="h-full bg-slate-950">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Tuition Pass Pro v3.3 — Google Sheets Live Attendance & Fee Manager</title>
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+
+  <!-- Lucide Icons (SVG) -->
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+
+  <!-- Chart.js -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+
+  <!-- HTML5 QR Code Scanner -->
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+
+  <!-- QRCode.js Generator -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap');
+
+    body {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: rgba(15, 23, 42, 0.6); }
+    ::-webkit-scrollbar-thumb { background: #334155; border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #475569; }
+
+    /* Large-QR Square Pass Card (88mm x 88mm for crisp, fast scanning) */
+    .square-card {
+      width: 88mm;
+      height: 88mm;
+      box-sizing: border-box;
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }
+
+    .qr-box-large img,
+    .qr-box-large canvas {
+      width: 100% !important;
+      height: 100% !important;
+      display: block;
+    }
+
+    .safe-bottom {
+      padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+    }
+
+    @keyframes popIn {
+      0% { opacity: 0; transform: translateY(6px) scale(0.98); }
+      100% { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    .animate-pop {
+      animation: popIn 0.2s ease-out forwards;
+    }
+
+    @media print {
+      body * { visibility: hidden !important; }
+      #print-studio-container, #print-studio-container * { visibility: visible !important; }
+      #print-studio-container {
+        position: absolute !important;
+        left: 0 !important;
+        top: 0 !important;
+        width: 100% !important;
+        background: #ffffff !important;
+        color: #000000 !important;
+        padding: 4mm !important;
+        margin: 0 !important;
+        border: none !important;
+      }
+      #square-cards-grid {
+        display: flex !important;
+        flex-wrap: wrap !important;
+        justify-content: flex-start !important;
+        gap: 6mm !important;
+      }
+      .square-card {
+        break-inside: avoid !important;
+        page-break-inside: avoid !important;
+        box-shadow: none !important;
+      }
+      .no-print { display: none !important; }
+    }
+  </style>
+</head>
+<body class="min-h-full bg-slate-950 text-slate-100 flex flex-col antialiased selection:bg-indigo-500 selection:text-white overflow-x-hidden">
+
+  <!-- TOAST NOTIFICATION CONTAINER -->
+  <div id="toast-container" class="fixed top-4 right-3 sm:top-auto sm:bottom-4 sm:right-4 z-50 flex flex-col gap-2 max-w-xs sm:max-w-sm w-[calc(100%-1.5rem)] pointer-events-none no-print"></div>
+
+  <!-- PIN LOCK SCREEN (FIRST-TIME DEVICE UNLOCK) -->
+  <div id="pin-lock-screen" class="fixed inset-0 z-50 bg-slate-950/95 backdrop-blur-md flex items-center justify-center p-4 hidden no-print">
+    <div class="bg-slate-900 border border-slate-700/80 rounded-3xl max-w-sm w-full p-6 space-y-5 shadow-2xl animate-pop text-center">
+      <div class="mx-auto w-14 h-14 rounded-2xl bg-gradient-to-tr from-indigo-600 to-violet-500 text-white flex items-center justify-center shadow-lg shadow-indigo-500/30">
+        <i data-lucide="lock-keyhole" class="w-7 h-7"></i>
+      </div>
+      <div>
+        <h2 class="text-lg font-black text-white" id="lock-brand-title">Chemistry Online Guru</h2>
+        <p class="text-xs text-slate-400 mt-1">Enter your instructor PIN once to connect this device to live Google Sheets sync.</p>
+      </div>
+      <form id="pin-lock-form" class="space-y-3">
+        <input type="password" id="pin-lock-input" inputmode="numeric" autocomplete="one-time-code" required placeholder="Enter PIN (e.g. 1234)" class="w-full min-h-[48px] bg-slate-950 border border-slate-700 text-white text-center text-lg font-black tracking-[0.35em] rounded-2xl px-4 py-3 focus:outline-none focus:ring-2 focus:ring-indigo-500 placeholder:tracking-normal placeholder:font-medium placeholder:text-xs placeholder:text-slate-500" />
+        <p id="pin-lock-error" class="hidden text-xs font-bold text-rose-400 bg-rose-950/60 border border-rose-800/60 rounded-xl px-3 py-2"></p>
+        <button type="submit" id="btn-pin-unlock" class="w-full min-h-[48px] bg-indigo-600 hover:bg-indigo-500 text-white font-extrabold rounded-2xl text-sm shadow-lg shadow-indigo-600/30 transition-all flex items-center justify-center gap-2">
+          <i data-lucide="unlock" class="w-4 h-4"></i> Unlock &amp; Connect
+        </button>
+      </form>
+      <div class="pt-1 border-t border-slate-800">
+        <button type="button" id="btn-pin-offline" class="text-[11px] font-semibold text-slate-400 hover:text-slate-200 py-1">
+          Continue Offline (Local Data)
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- TOP HEADER -->
+  <header class="bg-slate-900/95 border-b border-slate-800 sticky top-0 z-40 backdrop-blur-md no-print">
+    <div class="max-w-7xl mx-auto px-3 sm:px-6 py-2.5 sm:py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
+      <!-- Brand + Live Cloud Sync Pill -->
+      <div class="flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <div class="bg-gradient-to-tr from-indigo-600 to-violet-500 text-white w-9 h-9 sm:w-10 sm:h-10 rounded-xl shadow-lg shadow-indigo-500/20 flex items-center justify-center shrink-0">
+            <i data-lucide="qr-code" class="w-5 h-5"></i>
+          </div>
+          <div class="min-w-0">
+            <h1 class="font-extrabold text-sm sm:text-base text-white leading-tight flex items-center gap-1.5 truncate">
+              <span id="header-brand-name" class="truncate">Tuition Pass Pro</span>
+              <span class="bg-emerald-500/15 text-emerald-400 text-[10px] px-1.5 py-0.5 rounded-md border border-emerald-500/30 font-bold shrink-0">v3.3</span>
+            </h1>
+            <p class="text-[11px] text-slate-400 truncate">Google Sheets Live Sync</p>
+          </div>
+        </div>
+
+        <!-- Live Cloud Status Button (Visible on Mobile & Desktop) -->
+        <button type="button" id="btn-cloud-sync-status" class="sm:hidden shrink-0 flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-[11px] font-bold bg-slate-800/90 border-slate-700 text-slate-300">
+          <span class="w-2 h-2 rounded-full bg-slate-500" id="cloud-dot-mobile"></span>
+          <span id="cloud-label-mobile">Local</span>
+        </button>
+      </div>
+
+      <!-- Global Controls: Cloud Pill (Desktop), Batch, Year, Month -->
+      <div class="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2">
+        <button type="button" id="btn-cloud-sync-desktop" class="hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-bold bg-slate-800/90 hover:bg-slate-800 border-slate-700 text-slate-300 transition-all" title="Click to sync with Google Sheets">
+          <span class="w-2 h-2 rounded-full bg-slate-500" id="cloud-dot-desktop"></span>
+          <span id="cloud-label-desktop">Local Only</span>
+          <i data-lucide="refresh-cw" class="w-3 h-3 ml-0.5 opacity-75"></i>
+        </button>
+
+        <div class="flex items-center gap-1.5 bg-slate-800/90 border border-slate-700/80 px-2.5 py-2 sm:py-1.5 rounded-xl min-w-0">
+          <i data-lucide="folder-open" class="w-3.5 h-3.5 text-indigo-400 shrink-0"></i>
+          <select id="global-class-select" aria-label="Active class batch" class="w-full bg-transparent text-slate-100 text-xs font-bold focus:outline-none cursor-pointer truncate sm:max-w-[190px]">
+          </select>
+        </div>
+
+        <div class="flex items-center justify-center gap-1.5 bg-slate-800/90 border border-slate-700/80 px-2.5 py-2 sm:py-1.5 rounded-xl">
+          <i data-lucide="calendar" class="w-3.5 h-3.5 text-sky-400 shrink-0"></i>
+          <select id="global-year-select" aria-label="Active year" class="bg-transparent text-slate-100 text-xs font-bold focus:outline-none cursor-pointer">
+            <option value="2025" class="bg-slate-900">2025</option>
+            <option value="2026" class="bg-slate-900">2026</option>
+            <option value="2027" class="bg-slate-900">2027</option>
+            <option value="2028" class="bg-slate-900">2028</option>
+          </select>
+          <span class="text-slate-600">/</span>
+          <select id="global-month-select" aria-label="Active month" class="bg-transparent text-slate-100 text-xs font-bold focus:outline-none cursor-pointer">
+          </select>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- MAIN CONTAINER -->
+  <div class="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 pt-3 sm:pt-4 pb-24 sm:pb-6 flex flex-col gap-4">
+
+    <!-- DESKTOP / TABLET NAVIGATION TABS -->
+    <nav id="main-nav" class="hidden sm:flex overflow-x-auto gap-1.5 p-1.5 bg-slate-900 border border-slate-800 rounded-2xl shadow-lg no-print">
+      <button type="button" data-tab="tab-checkin" class="nav-tab-btn flex-1 min-w-[115px] py-2.5 px-3 rounded-xl font-bold text-xs flex items-center justify-center gap-2 transition-all bg-indigo-600 text-white shadow-md shadow-indigo-600/30">
+        <i data-lucide="scan-line" class="w-4 h-4"></i> <span>Gate Check-In</span>
+      </button>
+      <button type="button" data-tab="tab-attendance" class="nav-tab-btn flex-1 min-w-[110px] py-2.5 px-3 rounded-xl font-bold text-xs flex items-center justify-center gap-2 transition-all text-slate-400 hover:text-slate-200 hover:bg-slate-800">
+        <i data-lucide="clipboard-check" class="w-4 h-4 text-sky-400"></i> <span>Attendance</span>
+      </button>
+      <button type="button" data-tab="tab-dashboard" class="nav-tab-btn flex-1 min-w-[115px] py-2.5 px-3 rounded-xl font-bold text-xs flex items-center justify-center gap-2 transition-all text-slate-400 hover:text-slate-200 hover:bg-slate-800">
+        <i data-lucide="pie-chart" class="w-4 h-4 text-emerald-400"></i> <span>Easy Check</span>
+      </button>
+      <button type="button" data-tab="tab-students" class="nav-tab-btn flex-1 min-w-[100px] py-2.5 px-3 rounded-xl font-bold text-xs flex items-center justify-center gap-2 transition-all text-slate-400 hover:text-slate-200 hover:bg-slate-800">
+        <i data-lucide="users" class="w-4 h-4 text-violet-400"></i> <span>Students</span>
+      </button>
+      <button type="button" data-tab="tab-print" class="nav-tab-btn flex-1 min-w-[110px] py-2.5 px-3 rounded-xl font-bold text-xs flex items-center justify-center gap-2 transition-all text-slate-400 hover:text-slate-200 hover:bg-slate-800">
+        <i data-lucide="printer" class="w-4 h-4 text-amber-400"></i> <span>Print Passes</span>
+      </button>
+      <button type="button" data-tab="tab-remind" class="nav-tab-btn flex-1 min-w-[105px] py-2.5 px-3 rounded-xl font-bold text-xs flex items-center justify-center gap-2 transition-all text-slate-400 hover:text-slate-200 hover:bg-slate-800">
+        <i data-lucide="message-circle" class="w-4 h-4 text-emerald-400"></i> <span>WhatsApp</span>
+      </button>
+      <button type="button" data-tab="tab-settings" class="nav-tab-btn flex-1 min-w-[115px] py-2.5 px-3 rounded-xl font-bold text-xs flex items-center justify-center gap-2 transition-all text-slate-400 hover:text-slate-200 hover:bg-slate-800">
+        <i data-lucide="cloud" class="w-4 h-4 text-sky-300"></i> <span>Cloud &amp; Data</span>
+      </button>
+    </nav>
+
+    <!-- ========================================================= -->
+    <!-- TAB 1: GATE CHECK-IN (INSTRUCTOR MAIN SCREEN)             -->
+    <!-- ========================================================= -->
+    <section id="tab-checkin" class="tab-content space-y-4">
+      <!-- Live Session Mini Bar -->
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3">
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl p-3 sm:p-3.5 flex items-center justify-between">
+          <div>
+            <p class="text-[11px] font-semibold text-slate-400">Present Today</p>
+            <p class="text-xl font-black text-sky-400" id="gate-present-count">0</p>
+          </div>
+          <div class="w-9 h-9 rounded-xl bg-sky-500/10 border border-sky-500/20 text-sky-400 flex items-center justify-center shrink-0">
+            <i data-lucide="user-check" class="w-4 h-4"></i>
+          </div>
+        </div>
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl p-3 sm:p-3.5 flex items-center justify-between">
+          <div>
+            <p class="text-[11px] font-semibold text-slate-400">Paid (<span class="active-ym-label"></span>)</p>
+            <p class="text-xl font-black text-emerald-400" id="gate-paid-count">0</p>
+          </div>
+          <div class="w-9 h-9 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 flex items-center justify-center shrink-0">
+            <i data-lucide="check-circle-2" class="w-4 h-4"></i>
+          </div>
+        </div>
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl p-3 sm:p-3.5 flex items-center justify-between">
+          <div>
+            <p class="text-[11px] font-semibold text-slate-400">Unpaid (<span class="active-ym-label"></span>)</p>
+            <p class="text-xl font-black text-rose-400" id="gate-unpaid-count">0</p>
+          </div>
+          <div class="w-9 h-9 rounded-xl bg-rose-500/10 border border-rose-500/20 text-rose-400 flex items-center justify-center shrink-0">
+            <i data-lucide="alert-circle" class="w-4 h-4"></i>
+          </div>
+        </div>
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl p-3 sm:p-3.5 flex items-center justify-between">
+          <div class="min-w-0">
+            <p class="text-[11px] font-semibold text-slate-400">Collected Today</p>
+            <p class="text-base sm:text-lg font-black text-amber-400 truncate" id="gate-today-cash">LKR 0</p>
+          </div>
+          <div class="w-9 h-9 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-400 flex items-center justify-center shrink-0">
+            <i data-lucide="banknote" class="w-4 h-4"></i>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        <!-- LEFT: SCANNER + QUICK SEARCH -->
+        <div class="lg:col-span-5 space-y-4">
+          <div class="bg-slate-900 border border-slate-800 p-3.5 sm:p-4 rounded-2xl space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <h2 class="font-bold text-slate-100 text-sm flex items-center gap-2">
+                <i data-lucide="camera" class="w-4 h-4 text-indigo-400"></i> QR Gate Scanner
+              </h2>
+              <div class="flex items-center gap-1.5">
+                <label class="flex items-center gap-1.5 text-[11px] font-semibold text-slate-300 cursor-pointer select-none bg-slate-800 px-2.5 py-1.5 rounded-lg border border-slate-700">
+                  <input type="checkbox" id="auto-attend-toggle" checked class="accent-indigo-500 rounded w-3.5 h-3.5" />
+                  Auto-Attend
+                </label>
+                <select id="camera-select" aria-label="Camera facing mode" class="bg-slate-800 text-[11px] border border-slate-700 text-slate-200 rounded-lg px-2 py-1.5 font-semibold">
+                  <option value="environment">Back Cam</option>
+                  <option value="user">Front Cam</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="relative bg-slate-950 rounded-xl overflow-hidden min-h-[195px] flex items-center justify-center border border-slate-800">
+              <div id="qr-reader" class="w-full"></div>
+              <div id="camera-placeholder" class="absolute inset-0 flex flex-col items-center justify-center text-slate-400 p-4 text-center bg-slate-950/95">
+                <div class="w-11 h-11 rounded-2xl bg-indigo-500/10 border border-indigo-500/20 text-indigo-400 flex items-center justify-center mb-2">
+                  <i data-lucide="qr-code" class="w-6 h-6"></i>
+                </div>
+                <p class="text-xs font-bold text-slate-200">Scan Student Square Pass</p>
+                <p class="text-[11px] text-slate-500 mt-0.5 max-w-xs">Automatically marks today's attendance and syncs to Google Sheets</p>
+                <div class="mt-3 flex flex-wrap items-center justify-center gap-2">
+                  <button type="button" id="btn-start-camera" class="min-h-[40px] bg-indigo-600 hover:bg-indigo-500 text-white font-bold px-4 py-2 rounded-xl text-xs shadow-lg shadow-indigo-600/30 transition-all flex items-center gap-1.5">
+                    <i data-lucide="play" class="w-3.5 h-3.5"></i> Start Camera
+                  </button>
+                  <label for="qr-file-input" class="min-h-[40px] cursor-pointer bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold px-3.5 py-2 rounded-xl text-xs border border-slate-700 transition-all flex items-center gap-1.5">
+                    <i data-lucide="image" class="w-3.5 h-3.5"></i> Photo QR
+                  </label>
+                  <input type="file" id="qr-file-input" accept="image/*" class="hidden" />
+                </div>
+              </div>
+              <button type="button" id="btn-stop-camera" class="hidden absolute top-2 right-2 z-10 bg-rose-600/90 hover:bg-rose-500 text-white text-[11px] font-bold px-3 py-1.5 rounded-lg shadow flex items-center gap-1">
+                <i data-lucide="square" class="w-3 h-3"></i> Stop
+              </button>
+            </div>
+            <div id="qr-file-reader-hidden" class="hidden"></div>
+
+            <div id="camera-status-bar" class="text-[11px] font-semibold text-slate-400 bg-slate-950/70 px-3 py-2 rounded-xl border border-slate-800 flex items-center gap-2">
+              <i data-lucide="info" class="w-3.5 h-3.5 text-indigo-400 shrink-0"></i>
+              <span>Ready. Start camera or search a student below.</span>
+            </div>
+          </div>
+
+          <div class="bg-slate-900 border border-slate-800 p-3.5 sm:p-4 rounded-2xl space-y-3">
+            <div class="flex items-center justify-between">
+              <h3 class="font-bold text-slate-100 text-sm flex items-center gap-2">
+                <i data-lucide="search" class="w-4 h-4 text-indigo-400"></i> Quick Student Lookup
+              </h3>
+              <span class="text-[11px] text-slate-500">Tap to open</span>
+            </div>
+            <div class="relative">
+              <input type="text" id="quick-search-input" placeholder="Type name, ID (STU-2027-001), or phone..." class="w-full min-h-[42px] bg-slate-950 border border-slate-700 rounded-xl pl-9 pr-4 py-2.5 text-xs font-semibold text-white focus:outline-none focus:ring-2 focus:ring-indigo-500 placeholder-slate-500" />
+              <i data-lucide="search" class="w-3.5 h-3.5 absolute left-3 top-3.5 text-slate-500"></i>
+            </div>
+            <div id="quick-search-results" class="space-y-1.5 max-h-[240px] overflow-y-auto pr-1"></div>
+          </div>
+        </div>
+
+        <!-- RIGHT: ACTIVE STUDENT CHECK-IN, ATTENDANCE HISTORY & FEE DESK -->
+        <div class="lg:col-span-7">
+          <div id="checkin-empty-state" class="bg-slate-900 border border-slate-800 rounded-2xl p-8 text-center flex flex-col items-center justify-center min-h-[420px]">
+            <div class="w-16 h-16 rounded-2xl bg-indigo-500/10 border border-indigo-500/20 text-indigo-400 flex items-center justify-center mb-4">
+              <i data-lucide="id-card" class="w-8 h-8"></i>
+            </div>
+            <h3 class="text-base font-extrabold text-white">No Student Selected</h3>
+            <p class="text-xs text-slate-400 max-w-sm mt-1">Scan a student's QR pass or tap a student from Quick Lookup to mark attendance, check their Present/Absent dates, and record class fees.</p>
+          </div>
+
+          <div id="checkin-student-card" class="hidden bg-slate-900 border border-slate-800 rounded-2xl p-3.5 sm:p-5 space-y-4 animate-pop">
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========================================================= -->
+    <!-- TAB 2: DAILY ATTENDANCE SHEET & CLASS DATES OVERVIEW      -->
+    <!-- ========================================================= -->
+    <section id="tab-attendance" class="tab-content hidden space-y-4">
+      <div class="bg-slate-900 border border-slate-800 p-3.5 sm:p-5 rounded-2xl space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-b border-slate-800 pb-4">
+          <div>
+            <h2 class="font-bold text-white text-base flex items-center gap-2">
+              <i data-lucide="clipboard-check" class="w-4 h-4 text-sky-400"></i> Daily Attendance Sheet
+            </h2>
+            <p class="text-xs text-slate-400">Pick any class day (e.g. 4 days/week) to mark or review Present &amp; Absent dates</p>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <input type="date" id="attendance-date-input" class="min-h-[40px] bg-slate-950 border border-slate-700 text-xs font-bold text-white px-3 py-2 rounded-xl focus:outline-none focus:ring-2 focus:ring-sky-500" />
+            <button type="button" id="btn-mark-all-present" class="min-h-[40px] bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 border border-emerald-500/30 font-bold px-3 py-2 rounded-xl text-xs transition-all flex items-center gap-1.5">
+              <i data-lucide="check-check" class="w-3.5 h-3.5"></i> Mark All Present
+            </button>
+            <button type="button" id="btn-export-attendance-csv" class="min-h-[40px] bg-sky-600 hover:bg-sky-500 text-white font-bold px-3 py-2 rounded-xl text-xs transition-all flex items-center gap-1.5">
+              <i data-lucide="download" class="w-3.5 h-3.5"></i> Export Day CSV
+            </button>
+          </div>
+        </div>
+
+        <div class="space-y-1.5">
+          <div class="flex items-center justify-between">
+            <span class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Class Days Recorded in <span class="active-ym-label"></span></span>
+            <span class="text-[11px] text-slate-500">Tap a date to inspect</span>
+          </div>
+          <div id="attendance-month-dates-bar" class="flex flex-wrap gap-1.5"></div>
+        </div>
+
+        <div class="grid grid-cols-3 gap-2.5 sm:gap-3">
+          <div class="bg-emerald-950/40 border border-emerald-800/60 p-3 rounded-xl text-center">
+            <span class="text-[11px] font-bold text-emerald-400 uppercase">Present</span>
+            <p class="text-xl font-black text-white mt-0.5" id="att-summary-present">0</p>
+          </div>
+          <div class="bg-amber-950/40 border border-amber-800/60 p-3 rounded-xl text-center">
+            <span class="text-[11px] font-bold text-amber-400 uppercase">Late</span>
+            <p class="text-xl font-black text-white mt-0.5" id="att-summary-late">0</p>
+          </div>
+          <div class="bg-rose-950/40 border border-rose-800/60 p-3 rounded-xl text-center">
+            <span class="text-[11px] font-bold text-rose-400 uppercase">Absent</span>
+            <p class="text-xl font-black text-white mt-0.5" id="att-summary-absent">0</p>
+          </div>
+        </div>
+
+        <div class="relative">
+          <input type="text" id="attendance-search-input" placeholder="Filter students in attendance sheet..." class="w-full sm:w-80 min-h-[40px] bg-slate-950 border border-slate-700 text-white text-xs rounded-xl pl-9 pr-3 py-2 focus:outline-none focus:ring-2 focus:ring-sky-500" />
+          <i data-lucide="search" class="w-3.5 h-3.5 absolute left-3 top-3 text-slate-500"></i>
+        </div>
+
+        <div id="attendance-list-container" class="space-y-2.5"></div>
+      </div>
+    </section>
+
+    <!-- ========================================================= -->
+    <!-- TAB 3: EASY CHECK DASHBOARD & ACTIVITY LOGS               -->
+    <!-- ========================================================= -->
+    <section id="tab-dashboard" class="tab-content hidden space-y-4">
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3">
+        <div class="bg-slate-900 border border-slate-800 p-3.5 sm:p-4 rounded-2xl flex items-center justify-between">
+          <div>
+            <p class="text-[10px] sm:text-[11px] font-bold text-slate-400 uppercase">Students</p>
+            <h3 class="text-xl sm:text-2xl font-black text-white mt-1" id="dash-total-students">0</h3>
+            <p class="text-[10px] sm:text-[11px] text-slate-400 mt-0.5 truncate max-w-[110px]" id="dash-active-class-lbl">All Batches</p>
+          </div>
+          <div class="w-10 h-10 rounded-xl bg-indigo-500/10 border border-indigo-500/30 text-indigo-400 flex items-center justify-center shrink-0">
+            <i data-lucide="graduation-cap" class="w-5 h-5"></i>
+          </div>
+        </div>
+
+        <div class="bg-slate-900 border border-slate-800 p-3.5 sm:p-4 rounded-2xl flex items-center justify-between">
+          <div class="min-w-0">
+            <p class="text-[10px] sm:text-[11px] font-bold text-slate-400 uppercase">Collected</p>
+            <h3 class="text-lg sm:text-2xl font-black text-emerald-400 mt-1 truncate" id="dash-collected-rev">LKR 0</h3>
+            <p class="text-[10px] sm:text-[11px] text-emerald-400/80 mt-0.5" id="dash-paid-count-lbl">0 Paid</p>
+          </div>
+          <div class="w-10 h-10 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 flex items-center justify-center shrink-0">
+            <i data-lucide="banknote" class="w-5 h-5"></i>
+          </div>
+        </div>
+
+        <div class="bg-slate-900 border border-slate-800 p-3.5 sm:p-4 rounded-2xl flex items-center justify-between">
+          <div class="min-w-0">
+            <p class="text-[10px] sm:text-[11px] font-bold text-slate-400 uppercase">Pending</p>
+            <h3 class="text-lg sm:text-2xl font-black text-rose-400 mt-1 truncate" id="dash-pending-rev">LKR 0</h3>
+            <p class="text-[10px] sm:text-[11px] text-rose-400/80 mt-0.5" id="dash-unpaid-count-lbl">0 Unpaid</p>
+          </div>
+          <div class="w-10 h-10 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-400 flex items-center justify-center shrink-0">
+            <i data-lucide="clock" class="w-5 h-5"></i>
+          </div>
+        </div>
+
+        <div class="bg-slate-900 border border-slate-800 p-3.5 sm:p-4 rounded-2xl flex items-center justify-between">
+          <div>
+            <p class="text-[10px] sm:text-[11px] font-bold text-slate-400 uppercase">Rate</p>
+            <h3 class="text-xl sm:text-2xl font-black text-sky-400 mt-1" id="dash-rate-percent">0%</h3>
+            <p class="text-[10px] sm:text-[11px] text-slate-400 mt-0.5" id="dash-today-att-lbl">Today: 0 present</p>
+          </div>
+          <div class="w-10 h-10 rounded-xl bg-sky-500/10 border border-sky-500/30 text-sky-400 flex items-center justify-center shrink-0">
+            <i data-lucide="trending-up" class="w-5 h-5"></i>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        <div class="lg:col-span-7 bg-slate-900 border border-slate-800 p-4 sm:p-5 rounded-2xl space-y-3">
+          <div>
+            <h3 class="font-bold text-slate-100 text-sm">Monthly Revenue &amp; Collection Trend (<span id="chart-year-lbl">2026</span>)</h3>
+            <p class="text-[11px] text-slate-400">Actual LKR collected per month across selected batch</p>
+          </div>
+          <div class="relative h-56 sm:h-60 w-full">
+            <canvas id="revenue-chart"></canvas>
+          </div>
+        </div>
+
+        <div class="lg:col-span-5 bg-slate-900 border border-slate-800 p-4 sm:p-5 rounded-2xl flex flex-col justify-between space-y-4">
+          <div class="space-y-3">
+            <h3 class="font-bold text-slate-100 text-sm flex items-center gap-2">
+              <i data-lucide="wallet" class="w-4 h-4 text-indigo-400"></i> Payment Methods (<span class="active-ym-label"></span>)
+            </h3>
+            <div class="grid grid-cols-3 gap-2">
+              <div class="bg-slate-950 p-3 rounded-xl border border-slate-800 text-center">
+                <span class="text-[10px] font-bold text-slate-400 uppercase">Cash</span>
+                <p class="font-black text-emerald-400 text-xs sm:text-sm mt-1" id="dash-method-cash">LKR 0</p>
+                <p class="text-[10px] text-slate-500" id="dash-method-cash-cnt">0 tx</p>
+              </div>
+              <div class="bg-slate-950 p-3 rounded-xl border border-slate-800 text-center">
+                <span class="text-[10px] font-bold text-slate-400 uppercase">Bank</span>
+                <p class="font-black text-sky-400 text-xs sm:text-sm mt-1" id="dash-method-bank">LKR 0</p>
+                <p class="text-[10px] text-slate-500" id="dash-method-bank-cnt">0 tx</p>
+              </div>
+              <div class="bg-slate-950 p-3 rounded-xl border border-slate-800 text-center">
+                <span class="text-[10px] font-bold text-slate-400 uppercase">Online</span>
+                <p class="font-black text-violet-400 text-xs sm:text-sm mt-1" id="dash-method-online">LKR 0</p>
+                <p class="text-[10px] text-slate-500" id="dash-method-online-cnt">0 tx</p>
+              </div>
+            </div>
+          </div>
+
+          <div class="space-y-1.5 pt-2 border-t border-slate-800">
+            <div class="flex justify-between text-xs font-bold">
+              <span class="text-emerald-400" id="dash-bar-collected-lbl">LKR 0 Collected</span>
+              <span class="text-slate-400" id="dash-bar-total-lbl">Target: LKR 0</span>
+            </div>
+            <div class="w-full bg-slate-950 rounded-full h-3 p-0.5 border border-slate-800 overflow-hidden">
+              <div id="dash-progress-fill" class="bg-gradient-to-r from-indigo-500 via-sky-400 to-emerald-400 h-2 rounded-full transition-all duration-500" style="width: 0%"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Easy Check: Timestamped Activity Log -->
+      <div class="bg-slate-900 border border-slate-800 p-4 sm:p-5 rounded-2xl space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 class="font-bold text-white text-sm flex items-center gap-2">
+              <i data-lucide="history" class="w-4 h-4 text-amber-400"></i> Instructor Activity Log (Easy Check)
+            </h3>
+            <p class="text-[11px] text-slate-400">Every attendance mark and fee collection synced across all devices</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <select id="log-filter-select" class="bg-slate-950 border border-slate-700 text-xs font-semibold text-slate-200 px-2.5 py-1.5 rounded-xl">
+              <option value="all">All Activity</option>
+              <option value="payment">Payments Only</option>
+              <option value="attendance">Attendance Only</option>
+            </select>
+            <button type="button" id="btn-clear-logs" class="text-xs font-semibold text-slate-400 hover:text-rose-400 px-2.5 py-1.5 rounded-xl border border-slate-800 hover:border-rose-500/40">
+              Clear Log
+            </button>
+          </div>
+        </div>
+        <div id="activity-log-list" class="space-y-1.5 max-h-[260px] overflow-y-auto pr-1"></div>
+      </div>
+    </section>
+
+    <!-- ========================================================= -->
+    <!-- TAB 4: STUDENTS DIRECTORY & ENROLLMENT                    -->
+    <!-- ========================================================= -->
+    <section id="tab-students" class="tab-content hidden space-y-4">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        <div class="lg:col-span-4 bg-slate-900 border border-slate-800 p-4 sm:p-5 rounded-2xl h-fit space-y-4">
+          <div class="flex items-center justify-between">
+            <h2 class="font-bold text-white text-sm flex items-center gap-2" id="student-form-title">
+              <i data-lucide="user-plus" class="w-4 h-4 text-indigo-400"></i> Enroll New Student
+            </h2>
+            <button type="button" id="btn-cancel-edit-student" class="hidden text-xs text-slate-400 hover:text-white">Cancel Edit</button>
+          </div>
+
+          <form id="student-form" class="space-y-3">
+            <input type="hidden" id="edit-student-id" />
+            <div>
+              <label class="block text-[11px] font-semibold text-slate-400 mb-1">Full Student Name *</label>
+              <input type="text" id="student-name-input" required placeholder="e.g. Kasun Perera" class="w-full min-h-[40px] bg-slate-950 border border-slate-700 text-white rounded-xl px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              <div>
+                <label class="block text-[11px] font-semibold text-slate-400 mb-1">Student Phone *</label>
+                <input type="tel" id="student-phone-input" required placeholder="0771234567" class="w-full min-h-[40px] bg-slate-950 border border-slate-700 text-white rounded-xl px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+              </div>
+              <div>
+                <label class="block text-[11px] font-semibold text-slate-400 mb-1">Parent WhatsApp</label>
+                <input type="tel" id="student-parent-input" placeholder="0718889900" class="w-full min-h-[40px] bg-slate-950 border border-slate-700 text-white rounded-xl px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+              </div>
+            </div>
+            <div>
+              <label class="block text-[11px] font-semibold text-slate-400 mb-1">Class Batch *</label>
+              <select id="student-class-input" required class="w-full min-h-[40px] bg-slate-950 border border-slate-700 text-white rounded-xl px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500"></select>
+            </div>
+            <div>
+              <label class="block text-[11px] font-semibold text-slate-400 mb-1">Card Type / Fee Plan</label>
+              <select id="student-feetier-input" class="w-full min-h-[40px] bg-slate-950 border border-slate-700 text-white rounded-xl px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                <option value="full">Full Card (100% Fee)</option>
+                <option value="half">Half Card (50% Fee)</option>
+                <option value="free">Free Card (LKR 0)</option>
+              </select>
+            </div>
+            <button type="submit" id="btn-submit-student" class="w-full min-h-[44px] bg-indigo-600 hover:bg-indigo-500 text-white font-bold py-2.5 rounded-xl text-xs shadow-lg shadow-indigo-600/30 transition-all flex items-center justify-center gap-2">
+              <i data-lucide="plus-circle" class="w-4 h-4"></i> Register &amp; Generate Pass
+            </button>
+          </form>
+
+          <div class="pt-3 border-t border-slate-800 space-y-2">
+            <h3 class="text-xs font-bold text-slate-300 flex items-center gap-1.5">
+              <i data-lucide="upload" class="w-3.5 h-3.5 text-sky-400"></i> Bulk Import Students (CSV)
+            </h3>
+            <p class="text-[11px] text-slate-500">Columns: <code>Name, Phone, ParentPhone, CardType(full/half/free)</code>.</p>
+            <label for="csv-import-input" class="min-h-[40px] cursor-pointer w-full bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold py-2 rounded-xl text-xs border border-slate-700 text-center flex items-center justify-center gap-1.5 transition-all">
+              <i data-lucide="file-spreadsheet" class="w-3.5 h-3.5"></i> Upload Student CSV
+            </label>
+            <input type="file" id="csv-import-input" accept=".csv,text/csv" class="hidden" />
+          </div>
+        </div>
+
+        <div class="lg:col-span-8 bg-slate-900 border border-slate-800 p-4 sm:p-5 rounded-2xl space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 class="font-bold text-white text-sm flex items-center gap-2">
+                <i data-lucide="users" class="w-4 h-4 text-violet-400"></i> Student Roster
+              </h2>
+              <p class="text-[11px] text-slate-400" id="student-directory-count-lbl">0 students</p>
+            </div>
+            <input type="text" id="directory-search-input" placeholder="Search name, ID, or phone..." class="w-full sm:w-64 min-h-[40px] bg-slate-950 border border-slate-700 text-white text-xs rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+          </div>
+
+          <div id="student-roster-cards" class="space-y-2.5 sm:hidden"></div>
+
+          <div class="hidden sm:block overflow-x-auto">
+            <table class="w-full text-left text-xs">
+              <thead>
+                <tr class="bg-slate-950 text-slate-400 font-bold border-b border-slate-800">
+                  <th class="p-2.5">Student</th>
+                  <th class="p-2.5">Batch &amp; Plan</th>
+                  <th class="p-2.5">Fee (<span class="active-ym-label"></span>)</th>
+                  <th class="p-2.5">Att. (<span class="active-ym-label"></span>)</th>
+                  <th class="p-2.5 text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody id="student-table-body" class="divide-y divide-slate-800 text-slate-300"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========================================================= -->
+    <!-- TAB 5: SQUARE PRINT STUDIO (LARGE SCANNABLE QR)           -->
+    <!-- ========================================================= -->
+    <section id="tab-print" class="tab-content hidden space-y-4">
+      <div class="bg-slate-900 border border-slate-800 p-3.5 sm:p-5 rounded-2xl space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-b border-slate-800 pb-4 no-print">
+          <div>
+            <h2 class="font-bold text-white text-sm flex items-center gap-2">
+              <i data-lucide="printer" class="w-4 h-4 text-amber-400"></i> Square Pass Print Studio (Large-QR 88mm × 88mm)
+            </h2>
+            <p class="text-[11px] text-slate-400">Extra-large, low-density QR code for fast scanning at the class door</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <input type="text" id="print-brand-input" placeholder="Institute / Class Title" class="min-h-[40px] bg-slate-950 border border-slate-700 text-xs font-semibold text-white px-3 py-2 rounded-xl flex-1 sm:flex-none sm:w-44 focus:outline-none focus:ring-2 focus:ring-amber-500" />
+            <select id="print-mode-student-select" class="min-h-[40px] bg-slate-950 border border-slate-700 text-xs font-bold text-white px-3 py-2 rounded-xl flex-1 sm:flex-none sm:max-w-[200px]">
+              <option value="ALL">Batch Print: Active Folder</option>
+            </select>
+            <button type="button" id="btn-print-now" class="min-h-[40px] bg-amber-500 hover:bg-amber-400 text-slate-950 font-black px-4 py-2 rounded-xl text-xs shadow-lg shadow-amber-500/20 flex items-center gap-1.5">
+              <i data-lucide="printer" class="w-3.5 h-3.5"></i> Print Now
+            </button>
+          </div>
+        </div>
+
+        <div id="print-studio-container" class="bg-slate-950 p-4 sm:p-5 rounded-2xl border border-slate-800 min-h-[380px] overflow-x-auto">
+          <div id="square-cards-grid" class="flex flex-wrap justify-center gap-5"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========================================================= -->
+    <!-- TAB 6: WHATSAPP REMINDERS & TEMPLATES                     -->
+    <!-- ========================================================= -->
+    <section id="tab-remind" class="tab-content hidden space-y-4">
+      <div class="bg-slate-900 border border-slate-800 p-3.5 sm:p-5 rounded-2xl space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-4">
+          <div>
+            <h2 class="font-bold text-white text-sm flex items-center gap-2">
+              <i data-lucide="message-circle" class="w-4 h-4 text-emerald-400"></i> WhatsApp Fee Reminders (<span class="active-ym-label"></span>)
+            </h2>
+            <p class="text-[11px] text-slate-400">1-click pre-filled reminders to parent/student WhatsApp (auto-formats 07x → 947x)</p>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <button type="button" data-preset="en" class="wa-preset-btn min-h-[36px] bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold px-3 py-1.5 rounded-lg border border-slate-700">English</button>
+            <button type="button" data-preset="si" class="wa-preset-btn min-h-[36px] bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold px-3 py-1.5 rounded-lg border border-slate-700">සිංහල (Sinhala)</button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+          <div class="lg:col-span-7 bg-slate-950 p-3.5 sm:p-4 rounded-2xl border border-slate-800 space-y-3">
+            <h3 class="font-bold text-rose-400 text-xs uppercase tracking-wider flex items-center gap-2">
+              <span class="w-2 h-2 rounded-full bg-rose-500"></span>
+              Unpaid Students (<span id="remind-unpaid-count">0</span>)
+            </h3>
+            <div id="remind-unpaid-list" class="space-y-2 max-h-[380px] overflow-y-auto pr-1"></div>
+          </div>
+
+          <div class="lg:col-span-5 bg-slate-950 p-3.5 sm:p-4 rounded-2xl border border-slate-800 space-y-3">
+            <div>
+              <label class="block text-xs font-bold text-slate-200 mb-1">Editable Reminder Template</label>
+              <textarea id="wa-reminder-template" rows="4" class="w-full bg-slate-900 border border-slate-700 text-slate-200 rounded-xl p-3 text-xs leading-relaxed focus:outline-none focus:ring-2 focus:ring-emerald-500"></textarea>
+              <p class="text-[10px] text-slate-500 mt-1">Placeholders: <code>{name}</code>, <code>{class}</code>, <code>{month}</code>, <code>{amount}</code>, <code>{brand}</code></p>
+            </div>
+            <div>
+              <label class="block text-xs font-bold text-slate-200 mb-1">Editable Payment Receipt Template</label>
+              <textarea id="wa-receipt-template" rows="4" class="w-full bg-slate-900 border border-slate-700 text-slate-200 rounded-xl p-3 text-xs leading-relaxed focus:outline-none focus:ring-2 focus:ring-emerald-500"></textarea>
+              <p class="text-[10px] text-slate-500 mt-1">Placeholders: <code>{name}</code>, <code>{class}</code>, <code>{month}</code>, <code>{amount}</code>, <code>{receipt}</code>, <code>{brand}</code></p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========================================================= -->
+    <!-- TAB 7: GOOGLE SHEETS CLOUD SYNC, CLASSES & BACKUP         -->
+    <!-- ========================================================= -->
+    <section id="tab-settings" class="tab-content hidden space-y-4">
+      <!-- GOOGLE SHEETS MULTI-DEVICE CLOUD DATABASE CARD -->
+      <div class="bg-gradient-to-br from-indigo-950/70 via-slate-900 to-slate-900 border border-indigo-500/40 p-4 sm:p-5 rounded-2xl space-y-4">
+        <div class="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h2 class="font-extrabold text-white text-sm sm:text-base flex items-center gap-2">
+              <i data-lucide="cloud" class="w-5 h-5 text-sky-400"></i> Google Sheets Live Multi-Device Database
+            </h2>
+            <p class="text-xs text-slate-300 mt-0.5">Connect your Google Sheet once — every instructor's updates automatically sync to your phone, laptop, and every device (no Firebase needed).</p>
+          </div>
+          <span id="cloud-panel-badge" class="text-[11px] font-bold px-2.5 py-1 rounded-xl border bg-slate-800 border-slate-700 text-slate-300">Not Connected</span>
+        </div>
+
+        <form id="cloud-config-form" class="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
+          <div class="sm:col-span-6">
+            <label class="block text-[11px] font-semibold text-slate-400 mb-1">Google Apps Script Web App URL</label>
+            <input type="url" id="cloud-url-input" placeholder="https://script.google.com/macros/s/..../exec" class="w-full min-h-[42px] bg-slate-950 border border-slate-700 text-white rounded-xl px-3 py-2 text-xs font-mono focus:outline-none focus:ring-2 focus:ring-sky-500" />
+          </div>
+          <div class="sm:col-span-3">
+            <label class="block text-[11px] font-semibold text-slate-400 mb-1">Secret PIN</label>
+            <input type="password" id="cloud-pin-input" placeholder="1234" class="w-full min-h-[42px] bg-slate-950 border border-slate-700 text-white rounded-xl px-3 py-2 text-xs font-mono focus:outline-none focus:ring-2 focus:ring-sky-500" />
+          </div>
+          <div class="sm:col-span-3">
+            <label class="block text-[11px] font-semibold text-slate-400 mb-1">Auto-Sync</label>
+            <select id="cloud-interval-select" class="w-full min-h-[42px] bg-slate-950 border border-slate-700 text-white rounded-xl px-3 py-2 text-xs font-bold focus:outline-none focus:ring-2 focus:ring-sky-500">
+              <option value="15">Every 15 sec</option>
+              <option value="30">Every 30 sec</option>
+              <option value="60">Every 60 sec</option>
+              <option value="0">Manual Only</option>
+            </select>
+          </div>
+
+          <div class="sm:col-span-12 flex flex-wrap items-center gap-2 pt-1">
+            <button type="submit" class="min-h-[42px] bg-sky-600 hover:bg-sky-500 text-white font-bold px-4 py-2 rounded-xl text-xs shadow-lg shadow-sky-600/20 flex items-center gap-1.5">
+              <i data-lucide="plug-zap" class="w-4 h-4"></i> Save &amp; Connect
+            </button>
+            <button type="button" id="btn-cloud-pull" class="min-h-[42px] bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/30 text-emerald-300 font-bold px-3.5 py-2 rounded-xl text-xs flex items-center gap-1.5">
+              <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i> Pull Latest from Sheet
+            </button>
+            <button type="button" id="btn-cloud-push" class="min-h-[42px] bg-indigo-600/20 hover:bg-indigo-600/30 border border-indigo-500/30 text-indigo-300 font-bold px-3.5 py-2 rounded-xl text-xs flex items-center gap-1.5">
+              <i data-lucide="upload-cloud" class="w-3.5 h-3.5"></i> Push Local Data to Sheet
+            </button>
+            <button type="button" id="btn-lock-device" class="min-h-[42px] bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 text-rose-300 font-bold px-3.5 py-2 rounded-xl text-xs flex items-center gap-1.5">
+              <i data-lucide="lock" class="w-3.5 h-3.5"></i> Lock Device
+            </button>
+            <button type="button" id="btn-copy-apps-script" class="min-h-[42px] bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/30 text-amber-300 font-bold px-3.5 py-2 rounded-xl text-xs flex items-center gap-1.5 ml-auto">
+              <i data-lucide="code-2" class="w-3.5 h-3.5"></i> Copy Apps Script Code
+            </button>
+          </div>
+        </form>
+
+        <details class="bg-slate-950/80 border border-slate-800 rounded-xl p-3 text-xs text-slate-300">
+          <summary class="font-bold text-sky-300 cursor-pointer select-none">5-Step Setup Guide (Takes 2 Minutes)</summary>
+          <ol class="list-decimal list-inside space-y-1.5 mt-2.5 text-[11px] text-slate-300 leading-relaxed">
+            <li>Open your <strong>Tuition Pass Pro — Database</strong> Google Sheet.</li>
+            <li>Click <strong>Extensions → Apps Script</strong> in the top menu.</li>
+            <li>Click <strong>Copy Apps Script Code</strong> above, replace everything in <code>Code.gs</code>, and change <code>SECRET_PIN</code> if desired (default <code>1234</code>).</li>
+            <li>Click <strong>Deploy → New deployment → Web app</strong>. Set <em>Execute as</em>: <strong>Me</strong> and <em>Who has access</em>: <strong>Anyone</strong>, then click Deploy &amp; authorize.</li>
+            <li>Copy the <strong>Web app URL</strong>, paste it into the box above on your phone and your instructors' phones, and tap <strong>Save &amp; Connect</strong>.</li>
+          </ol>
+        </details>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        <div class="lg:col-span-4 bg-slate-900 border border-slate-800 p-4 sm:p-5 rounded-2xl h-fit space-y-4">
+          <div class="flex items-center justify-between">
+            <h2 class="font-bold text-white text-sm flex items-center gap-2" id="class-form-title">
+              <i data-lucide="folder-plus" class="w-4 h-4 text-indigo-400"></i> Create Class Batch
+            </h2>
+            <button type="button" id="btn-cancel-edit-class" class="hidden text-xs text-slate-400 hover:text-white">Cancel</button>
+          </div>
+          <form id="class-form" class="space-y-3">
+            <input type="hidden" id="edit-class-id" />
+            <div>
+              <label class="block text-[11px] font-semibold text-slate-400 mb-1">Batch / Class Name *</label>
+              <input type="text" id="class-name-input" required placeholder="e.g. 2027 A/L Chemistry Theory" class="w-full min-h-[40px] bg-slate-950 border border-slate-700 text-white rounded-xl px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+            </div>
+            <div>
+              <label class="block text-[11px] font-semibold text-slate-400 mb-1">Monthly Fee (LKR) *</label>
+              <input type="number" id="class-fee-input" required min="0" step="50" placeholder="3500" class="w-full min-h-[40px] bg-slate-950 border border-slate-700 text-white rounded-xl px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+            </div>
+            <button type="submit" id="btn-submit-class" class="w-full min-h-[44px] bg-indigo-600 hover:bg-indigo-500 text-white font-bold py-2.5 rounded-xl text-xs shadow-lg shadow-indigo-600/30 flex items-center justify-center gap-1.5">
+              <i data-lucide="save" class="w-3.5 h-3.5"></i> Save Class Batch
+            </button>
+          </form>
+        </div>
+
+        <div class="lg:col-span-8 space-y-4">
+          <div class="bg-slate-900 border border-slate-800 p-4 sm:p-5 rounded-2xl space-y-3">
+            <h2 class="font-bold text-white text-sm flex items-center gap-2">
+              <i data-lucide="folders" class="w-4 h-4 text-indigo-400"></i> Active Class Batches
+            </h2>
+            <div id="class-folders-grid" class="grid grid-cols-1 sm:grid-cols-2 gap-3"></div>
+          </div>
+
+          <div class="bg-slate-900 border border-slate-800 p-4 sm:p-5 rounded-2xl space-y-4">
+            <div>
+              <h2 class="font-bold text-white text-sm flex items-center gap-2">
+                <i data-lucide="database" class="w-4 h-4 text-emerald-400"></i> Local Backup &amp; Excel/CSV Exports
+              </h2>
+              <p class="text-[11px] text-slate-400 mt-0.5">Download offline backups or export CSV spreadsheets anytime.</p>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              <button type="button" id="btn-download-json" class="min-h-[44px] bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/30 text-emerald-300 font-bold p-3 rounded-xl text-xs flex items-center justify-center gap-2 transition-all">
+                <i data-lucide="download" class="w-4 h-4"></i> Backup JSON
+              </button>
+              <label for="restore-json-input" class="min-h-[44px] cursor-pointer bg-indigo-600/20 hover:bg-indigo-600/30 border border-indigo-500/30 text-indigo-300 font-bold p-3 rounded-xl text-xs flex items-center justify-center gap-2 transition-all">
+                <i data-lucide="upload" class="w-4 h-4"></i> Restore JSON
+              </label>
+              <input type="file" id="restore-json-input" accept=".json" class="hidden" />
+              <button type="button" id="btn-copy-json" class="min-h-[44px] bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-bold p-3 rounded-xl text-xs flex items-center justify-center gap-2 transition-all">
+                <i data-lucide="copy" class="w-4 h-4"></i> Copy JSON
+              </button>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-2 border-t border-slate-800">
+              <button type="button" id="btn-export-fees-csv" class="min-h-[44px] bg-sky-600/20 hover:bg-sky-600/30 border border-sky-500/30 text-sky-300 font-bold p-3 rounded-xl text-xs flex items-center justify-center gap-2 transition-all">
+                <i data-lucide="file-spreadsheet" class="w-4 h-4"></i> Export Fee Ledger CSV
+              </button>
+              <button type="button" id="btn-export-roster-csv" class="min-h-[44px] bg-violet-600/20 hover:bg-violet-600/30 border border-violet-500/30 text-violet-300 font-bold p-3 rounded-xl text-xs flex items-center justify-center gap-2 transition-all">
+                <i data-lucide="table" class="w-4 h-4"></i> Export Full Roster CSV
+              </button>
+              <button type="button" id="btn-load-demo" class="min-h-[44px] bg-slate-800 hover:bg-slate-700 border border-slate-700 text-amber-300 font-bold p-3 rounded-xl text-xs flex items-center justify-center gap-2 transition-all">
+                <i data-lucide="rotate-ccw" class="w-4 h-4"></i> Reset Demo Data
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </div>
+
+  <!-- MOBILE BOTTOM NAVIGATION BAR (THUMB-FRIENDLY) -->
+  <nav id="mobile-bottom-nav" class="sm:hidden fixed bottom-0 inset-x-0 z-40 bg-slate-900/95 backdrop-blur-md border-t border-slate-800 px-2 pt-1.5 safe-bottom no-print">
+    <div class="grid grid-cols-5 gap-1">
+      <button type="button" data-tab="tab-checkin" class="mobile-nav-btn flex flex-col items-center justify-center py-1.5 rounded-xl text-[10px] font-bold text-indigo-400 bg-indigo-500/10">
+        <i data-lucide="scan-line" class="w-4 h-4 mb-0.5"></i>
+        <span>Gate</span>
+      </button>
+      <button type="button" data-tab="tab-attendance" class="mobile-nav-btn flex flex-col items-center justify-center py-1.5 rounded-xl text-[10px] font-bold text-slate-400">
+        <i data-lucide="clipboard-check" class="w-4 h-4 mb-0.5"></i>
+        <span>Attend</span>
+      </button>
+      <button type="button" data-tab="tab-dashboard" class="mobile-nav-btn flex flex-col items-center justify-center py-1.5 rounded-xl text-[10px] font-bold text-slate-400">
+        <i data-lucide="pie-chart" class="w-4 h-4 mb-0.5"></i>
+        <span>Check</span>
+      </button>
+      <button type="button" data-tab="tab-students" class="mobile-nav-btn flex flex-col items-center justify-center py-1.5 rounded-xl text-[10px] font-bold text-slate-400">
+        <i data-lucide="users" class="w-4 h-4 mb-0.5"></i>
+        <span>Students</span>
+      </button>
+      <button type="button" id="btn-mobile-more" class="flex flex-col items-center justify-center py-1.5 rounded-xl text-[10px] font-bold text-slate-400">
+        <i data-lucide="menu" class="w-4 h-4 mb-0.5"></i>
+        <span>More</span>
+      </button>
+    </div>
+  </nav>
+
+  <!-- MOBILE "MORE" SHEET -->
+  <div id="mobile-more-sheet" class="sm:hidden fixed inset-0 bg-slate-950/75 backdrop-blur-sm z-50 hidden items-end justify-center no-print">
+    <div class="bg-slate-900 border-t border-slate-700 rounded-t-3xl w-full p-4 space-y-2.5 safe-bottom animate-pop">
+      <div class="flex items-center justify-between pb-1">
+        <h3 class="text-sm font-extrabold text-white">More Tools</h3>
+        <button type="button" id="btn-close-mobile-more" class="p-2 text-slate-400 hover:text-white">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <button type="button" data-more-tab="tab-print" class="w-full min-h-[48px] bg-slate-950 border border-slate-800 rounded-2xl px-4 py-3 flex items-center gap-3 text-left text-xs font-bold text-white">
+        <i data-lucide="printer" class="w-4 h-4 text-amber-400"></i>
+        <span>Print Square QR Passes</span>
+      </button>
+      <button type="button" data-more-tab="tab-remind" class="w-full min-h-[48px] bg-slate-950 border border-slate-800 rounded-2xl px-4 py-3 flex items-center gap-3 text-left text-xs font-bold text-white">
+        <i data-lucide="message-circle" class="w-4 h-4 text-emerald-400"></i>
+        <span>WhatsApp Reminders &amp; Templates</span>
+      </button>
+      <button type="button" data-more-tab="tab-settings" class="w-full min-h-[48px] bg-slate-950 border border-slate-800 rounded-2xl px-4 py-3 flex items-center gap-3 text-left text-xs font-bold text-white">
+        <i data-lucide="cloud" class="w-4 h-4 text-sky-400"></i>
+        <span>Google Sheets Cloud Sync &amp; Classes</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- MODAL: RECORD / EDIT / UNDO PAYMENT -->
+  <div id="payment-modal" class="fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-50 flex items-center justify-center p-3 sm:p-4 hidden no-print">
+    <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-md w-full max-h-[90vh] overflow-y-auto p-4 sm:p-5 space-y-4 shadow-2xl relative animate-pop">
+      <button type="button" id="btn-close-payment-modal" class="absolute top-4 right-4 text-slate-400 hover:text-white p-1">
+        <i data-lucide="x" class="w-4 h-4"></i>
+      </button>
+
+      <div>
+        <span class="text-[10px] font-bold text-indigo-400 uppercase bg-indigo-500/10 px-2 py-0.5 rounded border border-indigo-500/20" id="modal-class-lbl">Class</span>
+        <h3 class="font-extrabold text-white text-base mt-1" id="modal-student-name">Student Name</h3>
+        <p class="text-xs text-slate-400" id="modal-student-id">STU-2027-001</p>
+      </div>
+
+      <form id="payment-modal-form" class="space-y-3 pt-2 border-t border-slate-800">
+        <input type="hidden" id="modal-student-id-val" />
+        <input type="hidden" id="modal-ym-val" />
+
+        <div class="flex items-center justify-between bg-slate-950 p-2.5 rounded-xl border border-slate-800">
+          <span class="text-xs font-bold text-slate-300">Billing Month:</span>
+          <span class="text-xs font-black text-indigo-400 bg-indigo-950 px-3 py-1 rounded-lg border border-indigo-800" id="modal-ym-display">2026-Nov</span>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2.5">
+          <div>
+            <label class="block text-[11px] font-semibold text-slate-400 mb-1">Amount Paid (LKR) *</label>
+            <input type="number" id="modal-pay-amount" required min="0" step="50" class="w-full min-h-[40px] bg-slate-950 border border-slate-700 text-white rounded-xl px-3 py-2 text-xs font-bold focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+          </div>
+          <div>
+            <label class="block text-[11px] font-semibold text-slate-400 mb-1">Payment Method *</label>
+            <select id="modal-pay-method" required class="w-full min-h-[40px] bg-slate-950 border border-slate-700 text-white rounded-xl px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500">
+              <option value="Cash">Cash</option>
+              <option value="Bank Transfer">Bank Transfer</option>
+              <option value="Online / Card">Online / Card</option>
+              <option value="Free Card">Free Card</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2.5">
+          <div>
+            <label class="block text-[11px] font-semibold text-slate-400 mb-1">Transaction Date *</label>
+            <input type="date" id="modal-pay-date" required class="w-full min-h-[40px] bg-slate-950 border border-slate-700 text-white rounded-xl px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+          </div>
+          <div>
+            <label class="block text-[11px] font-semibold text-slate-400 mb-1">Receipt #</label>
+            <input type="text" id="modal-receipt-ref" readonly class="w-full min-h-[40px] bg-slate-950/60 border border-slate-800 text-slate-400 rounded-xl px-3 py-2 text-xs font-mono" />
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-[11px] font-semibold text-slate-400 mb-1">Notes / Bank Slip Ref</label>
+          <input type="text" id="modal-pay-notes" placeholder="e.g. Half card approved / Bank slip #123" class="w-full min-h-[40px] bg-slate-950 border border-slate-700 text-white rounded-xl px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+        </div>
+
+        <div class="pt-2 flex flex-wrap items-center justify-between gap-2">
+          <button type="button" id="btn-unmark-payment" class="hidden min-h-[40px] px-3 py-2 bg-rose-600/20 hover:bg-rose-600/30 text-rose-300 border border-rose-500/30 font-bold rounded-xl text-xs flex items-center gap-1">
+            <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i> Mark Unpaid
+          </button>
+          <div class="flex items-center gap-2 ml-auto">
+            <button type="button" id="btn-cancel-payment-modal" class="min-h-[40px] px-3.5 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold rounded-xl text-xs">Cancel</button>
+            <button type="submit" class="min-h-[40px] px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-xl text-xs shadow-lg shadow-emerald-600/30 flex items-center gap-1">
+              <i data-lucide="check" class="w-3.5 h-3.5"></i> Save Payment
+            </button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: IN-PAGE CONFIRMATION -->
+  <div id="confirm-modal" class="fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden no-print">
+    <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-sm w-full p-5 space-y-4 shadow-2xl animate-pop">
+      <h3 class="font-extrabold text-white text-base" id="confirm-modal-title">Confirm Action</h3>
+      <p class="text-xs text-slate-300 leading-relaxed" id="confirm-modal-message">Are you sure?</p>
+      <div class="flex items-center justify-end gap-2 pt-2">
+        <button type="button" id="btn-confirm-cancel" class="min-h-[40px] px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold rounded-xl text-xs">Cancel</button>
+        <button type="button" id="btn-confirm-ok" class="min-h-[40px] px-4 py-2 bg-rose-600 hover:bg-rose-500 text-white font-bold rounded-xl text-xs">Confirm</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const STORAGE_KEY = 'tuition_pass_pro_v3';
+    const CLOUD_CONFIG_KEY = 'tuition_pass_pro_v3_cloud';
+    const DEFAULT_CLOUD_URL = 'https://script.google.com/macros/s/AKfycbyE6HGgAhwUF1uhQhUrz5Mp3EwS5PU-8RuZVuy0klze57ivusXzkNrlTH2TnAU9l1Jbsg/exec';
+    const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+    const APPS_SCRIPT_CODE = `// Tuition Pass Pro v3.3 — Google Sheets Live Database Backend
+// Paste into Extensions > Apps Script inside your Google Sheet, then Deploy > New deployment > Web app (Anyone).
+const SECRET_PIN = '1234'; // Change this PIN and enter the same PIN in the web app
+
+function jsonOut(obj) {
+  return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
+}
+
+function getOrCreateSheet(ss, name, headers) {
+  let sh = ss.getSheetByName(name);
+  if (!sh) {
+    sh = ss.insertSheet(name);
+    sh.appendRow(headers);
+  }
+  return sh;
+}
+
+function doGet(e) {
+  const pin = (e && e.parameter && e.parameter.pin) || '';
+  if (pin !== SECRET_PIN) return jsonOut({ ok: false, error: 'Invalid PIN' });
+
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const settingsSh = getOrCreateSheet(ss, 'Settings', ['Key', 'Value']);
+  const classesSh = getOrCreateSheet(ss, 'Classes', ['ClassID', 'Name', 'MonthlyFee_LKR']);
+  const studentsSh = getOrCreateSheet(ss, 'Students', ['StudentID', 'Name', 'Phone', 'ParentPhone', 'ClassID', 'FeeTier']);
+  const paymentsSh = getOrCreateSheet(ss, 'Payments', ['Key', 'StudentID', 'YearMonth', 'Amount_LKR', 'Method', 'Date', 'Receipt', 'Notes']);
+  const attSh = getOrCreateSheet(ss, 'Attendance', ['Key', 'StudentID', 'Date', 'Status']);
+  const logsSh = getOrCreateSheet(ss, 'Logs', ['LogID', 'Date', 'Time', 'Type', 'Message']);
+
+  const settings = {};
+  settingsSh.getDataRange().getDisplayValues().slice(1).forEach(r => { if (r[0]) settings[r[0]] = r[1]; });
+
+  const classes = classesSh.getDataRange().getDisplayValues().slice(1)
+    .filter(r => r[0])
+    .map(r => ({ id: r[0], name: r[1], fee: Number(String(r[2]).replace(/[^0-9.]/g, '')) || 0 }));
+
+  const studentMap = {};
+  const students = studentsSh.getDataRange().getDisplayValues().slice(1)
+    .filter(r => r[0])
+    .map(r => {
+      const s = { id: r[0], name: r[1], phone: r[2], parentPhone: r[3] || r[2], classId: r[4], feeTier: r[5] || 'full', payments: {}, attendance: {} };
+      studentMap[s.id] = s;
+      return s;
+    });
+
+  paymentsSh.getDataRange().getDisplayValues().slice(1).forEach(r => {
+    const s = studentMap[r[1]];
+    if (s && r[2]) {
+      s.payments[r[2]] = {
+        amount: Number(String(r[3]).replace(/[^0-9.]/g, '')) || 0,
+        method: r[4] || 'Cash',
+        date: r[5] || '',
+        receipt: r[6] || '',
+        notes: r[7] || ''
+      };
+    }
+  });
+
+  attSh.getDataRange().getDisplayValues().slice(1).forEach(r => {
+    const s = studentMap[r[1]];
+    if (s && r[2] && r[3]) s.attendance[r[2]] = r[3].toLowerCase();
+  });
+
+  const logs = logsSh.getDataRange().getDisplayValues().slice(1)
+    .filter(r => r[0])
+    .map(r => ({ id: r[0], date: r[1], ts: r[2], type: r[3], text: r[4] }))
+    .reverse()
+    .slice(0, 120);
+
+  return jsonOut({
+    ok: true,
+    data: {
+      brandName: settings.brandName || 'Chemistry Online Guru',
+      waReminderTemplate: settings.waReminderTemplate || '',
+      waReceiptTemplate: settings.waReceiptTemplate || '',
+      classes: classes,
+      students: students,
+      logs: logs
+    }
+  });
+}
+
+function upsertByKey(sh, keyVal, rowValues) {
+  const vals = sh.getDataRange().getDisplayValues();
+  for (let i = 1; i < vals.length; i++) {
+    if (vals[i][0] === keyVal) {
+      sh.getRange(i + 1, 1, 1, rowValues.length).setValues([rowValues]);
+      return;
+    }
+  }
+  sh.appendRow(rowValues);
+}
+
+function deleteByKey(sh, keyVal, colIdx) {
+  const vals = sh.getDataRange().getDisplayValues();
+  for (let i = vals.length - 1; i >= 1; i--) {
+    if (vals[i][colIdx || 0] === keyVal) sh.deleteRow(i + 1);
+  }
+}
+
+function appendLog(ss, type, text) {
+  if (!text) return;
+  const logsSh = getOrCreateSheet(ss, 'Logs', ['LogID', 'Date', 'Time', 'Type', 'Message']);
+  const now = new Date();
+  const tz = ss.getSpreadsheetTimeZone() || 'Asia/Colombo';
+  const dateStr = Utilities.formatDate(now, tz, 'yyyy-MM-dd');
+  const timeStr = Utilities.formatDate(now, tz, 'hh:mm a');
+  logsSh.appendRow(['log_' + Date.now(), dateStr, timeStr, type, text]);
+}
+
+function doPost(e) {
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(10000)) return jsonOut({ ok: false, error: 'Server busy, retry' });
+  try {
+    const body = JSON.parse(e.postData.contents || '{}');
+    if (body.pin !== SECRET_PIN) return jsonOut({ ok: false, error: 'Invalid PIN' });
+
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const action = body.action;
+
+    if (action === 'markAttendance') {
+      const sh = getOrCreateSheet(ss, 'Attendance', ['Key', 'StudentID', 'Date', 'Status']);
+      upsertByKey(sh, body.studentId + '|' + body.date, [body.studentId + '|' + body.date, body.studentId, "'" + body.date, body.status]);
+      appendLog(ss, 'attendance', body.logText);
+    } else if (action === 'markBatchAttendance') {
+      const sh = getOrCreateSheet(ss, 'Attendance', ['Key', 'StudentID', 'Date', 'Status']);
+      (body.studentIds || []).forEach(sid => {
+        upsertByKey(sh, sid + '|' + body.date, [sid + '|' + body.date, sid, "'" + body.date, body.status]);
+      });
+      appendLog(ss, 'attendance', body.logText);
+    } else if (action === 'savePayment') {
+      const sh = getOrCreateSheet(ss, 'Payments', ['Key', 'StudentID', 'YearMonth', 'Amount_LKR', 'Method', 'Date', 'Receipt', 'Notes']);
+      const p = body.payment || {};
+      upsertByKey(sh, body.studentId + '|' + body.ym, [body.studentId + '|' + body.ym, body.studentId, body.ym, Number(p.amount || 0), p.method || 'Cash', "'" + (p.date || ''), p.receipt || '', p.notes || '']);
+      appendLog(ss, 'payment', body.logText);
+    } else if (action === 'deletePayment') {
+      const sh = getOrCreateSheet(ss, 'Payments', ['Key', 'StudentID', 'YearMonth', 'Amount_LKR', 'Method', 'Date', 'Receipt', 'Notes']);
+      deleteByKey(sh, body.studentId + '|' + body.ym, 0);
+      appendLog(ss, 'payment', body.logText);
+    } else if (action === 'upsertStudent') {
+      const sh = getOrCreateSheet(ss, 'Students', ['StudentID', 'Name', 'Phone', 'ParentPhone', 'ClassID', 'FeeTier']);
+      const s = body.student;
+      upsertByKey(sh, s.id, [s.id, s.name, "'" + s.phone, "'" + (s.parentPhone || s.phone), s.classId, s.feeTier || 'full']);
+    } else if (action === 'deleteStudent') {
+      deleteByKey(getOrCreateSheet(ss, 'Students', ['StudentID', 'Name', 'Phone', 'ParentPhone', 'ClassID', 'FeeTier']), body.studentId, 0);
+      deleteByKey(getOrCreateSheet(ss, 'Payments', ['Key', 'StudentID', 'YearMonth', 'Amount_LKR', 'Method', 'Date', 'Receipt', 'Notes']), body.studentId, 1);
+      deleteByKey(getOrCreateSheet(ss, 'Attendance', ['Key', 'StudentID', 'Date', 'Status']), body.studentId, 1);
+    } else if (action === 'upsertClass') {
+      const sh = getOrCreateSheet(ss, 'Classes', ['ClassID', 'Name', 'MonthlyFee_LKR']);
+      upsertByKey(sh, body.cls.id, [body.cls.id, body.cls.name, Number(body.cls.fee || 0)]);
+    } else if (action === 'deleteClass') {
+      deleteByKey(getOrCreateSheet(ss, 'Classes', ['ClassID', 'Name', 'MonthlyFee_LKR']), body.classId, 0);
+    } else if (action === 'saveSettings') {
+      const sh = getOrCreateSheet(ss, 'Settings', ['Key', 'Value']);
+      Object.keys(body.settings || {}).forEach(k => upsertByKey(sh, k, [k, body.settings[k]]));
+    } else if (action === 'clearLogs') {
+      const sh = getOrCreateSheet(ss, 'Logs', ['LogID', 'Date', 'Time', 'Type', 'Message']);
+      if (sh.getLastRow() > 1) sh.deleteRows(2, sh.getLastRow() - 1);
+    } else if (action === 'pushAll') {
+      const d = body.data || {};
+      const resetTab = (name, headers, rows) => {
+        const sh = getOrCreateSheet(ss, name, headers);
+        sh.clearContents();
+        sh.getRange(1, 1, 1, headers.length).setValues([headers]);
+        if (rows.length) sh.getRange(2, 1, rows.length, headers.length).setValues(rows);
+      };
+      resetTab('Settings', ['Key', 'Value'], [
+        ['brandName', d.brandName || 'Tuition Pass Pro'],
+        ['waReminderTemplate', d.waReminderTemplate || ''],
+        ['waReceiptTemplate', d.waReceiptTemplate || '']
+      ]);
+      resetTab('Classes', ['ClassID', 'Name', 'MonthlyFee_LKR'], (d.classes || []).map(c => [c.id, c.name, Number(c.fee || 0)]));
+      resetTab('Students', ['StudentID', 'Name', 'Phone', 'ParentPhone', 'ClassID', 'FeeTier'], (d.students || []).map(s => [s.id, s.name, "'" + s.phone, "'" + (s.parentPhone || s.phone), s.classId, s.feeTier || 'full']));
+      const payRows = [], attRows = [];
+      (d.students || []).forEach(s => {
+        Object.keys(s.payments || {}).forEach(ym => {
+          const p = s.payments[ym];
+          payRows.push([s.id + '|' + ym, s.id, ym, Number(p.amount || 0), p.method || 'Cash', "'" + (p.date || ''), p.receipt || '', p.notes || '']);
+        });
+        Object.keys(s.attendance || {}).forEach(dt => {
+          attRows.push([s.id + '|' + dt, s.id, "'" + dt, s.attendance[dt]]);
+        });
+      });
+      resetTab('Payments', ['Key', 'StudentID', 'YearMonth', 'Amount_LKR', 'Method', 'Date', 'Receipt', 'Notes'], payRows);
+      resetTab('Attendance', ['Key', 'StudentID', 'Date', 'Status'], attRows);
+      resetTab('Logs', ['LogID', 'Date', 'Time', 'Type', 'Message'], (d.logs || []).slice().reverse().map(l => [l.id, "'" + l.date, l.ts, l.type, l.text]));
+    }
+    return jsonOut({ ok: true });
+  } catch (err) {
+    return jsonOut({ ok: false, error: String(err) });
+  } finally {
+    lock.releaseLock();
+  }
+}`;
+
+    const WA_PRESETS = {
+      en: {
+        reminder: 'Dear Parent/Student {name}, friendly reminder that the {month} fee for {class} ({brand}) is pending. Amount: LKR {amount}. Thank you!',
+        receipt: 'Payment Received ({brand})! Student: {name} | Class: {class} | Month: {month} | Paid: LKR {amount} | Receipt: {receipt}. Thank you!'
+      },
+      si: {
+        reminder: 'ආයුබෝවන්! {name} සිසුවාගේ {class} ({brand}) පන්තියේ {month} මාසයේ පන්ති ගාස්තුව (රු. {amount}) ගෙවීමට ඇති බව කාරුණිකව දන්වා සිටිමු. ස්තූතියි!',
+        receipt: 'ගෙවීම ලැබුණි ({brand})! සිසුවා: {name} | පන්තිය: {class} | මාසය: {month} | මුදල: රු. {amount} | රිසිට් අංකය: {receipt}. ස්තූතියි!'
+      }
+    };
+
+    function refreshIcons() {
+      if (window.lucide && typeof window.lucide.createIcons === 'function') {
+        window.lucide.createIcons();
+      }
+    }
+
+    function getDateOffsetISO(daysOffset = 0) {
+      const d = new Date();
+      d.setDate(d.getDate() + daysOffset);
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, '0');
+      const day = String(d.getDate()).padStart(2, '0');
+      return `${y}-${m}-${day}`;
+    }
+
+    function getTodayISO() {
+      return getDateOffsetISO(0);
+    }
+
+    function formatShortDate(isoDate) {
+      if (!isoDate) return '';
+      const parts = isoDate.split('-').map(Number);
+      if (parts.length !== 3) return isoDate;
+      const d = new Date(parts[0], parts[1] - 1, parts[2]);
+      const wk = d.toLocaleDateString('en-US', { weekday: 'short' });
+      const mon = MONTHS[parts[1] - 1] || '';
+      return `${wk}, ${mon} ${String(parts[2]).padStart(2, '0')}`;
+    }
+
+    function getMonthPrefix(year, monthShort) {
+      const idx = MONTHS.indexOf(monthShort);
+      const mm = String((idx >= 0 ? idx : 0) + 1).padStart(2, '0');
+      return `${year}-${mm}-`;
+    }
+
+    function makeDefaultData() {
+      const today = getTodayISO();
+      const d1 = getDateOffsetISO(-6);
+      const d2 = getDateOffsetISO(-4);
+      const d3 = getDateOffsetISO(-2);
+      const lastMonthDate = getDateOffsetISO(-30);
+      const now = new Date();
+      const y = String(now.getFullYear());
+      const m = MONTHS[now.getMonth()];
+      const prevM = MONTHS[(now.getMonth() + 11) % 12];
+      const ymCurr = `${y}-${m}`;
+      const ymPrev = `${now.getMonth() === 0 ? Number(y) - 1 : y}-${prevM}`;
+
+      return {
+        brandName: 'Chemistry Online Guru',
+        activeClassId: 'ALL',
+        activeYear: y,
+        activeMonth: m,
+        waReminderTemplate: WA_PRESETS.en.reminder,
+        waReceiptTemplate: WA_PRESETS.en.receipt,
+        classes: [
+          { id: 'cls_2027_chem', name: '2027 A/L Chemistry Theory', fee: 3500 },
+          { id: 'cls_2028_chem', name: '2028 A/L Chemistry Theory', fee: 3500 },
+          { id: 'cls_2026_rev', name: '2026 A/L Chemistry Revision', fee: 4000 }
+        ],
+        students: [
+          {
+            id: 'STU-2027-001',
+            name: 'Kamal Silva',
+            phone: '0771234567',
+            parentPhone: '0719998877',
+            classId: 'cls_2027_chem',
+            feeTier: 'full',
+            payments: {
+              [ymPrev]: { amount: 3500, method: 'Cash', date: lastMonthDate, receipt: 'REC-00101', notes: 'Paid at hall' },
+              [ymCurr]: { amount: 3500, method: 'Cash', date: today, receipt: 'REC-00102', notes: 'Paid at gate' }
+            },
+            attendance: { [d1]: 'present', [d2]: 'absent', [d3]: 'present', [today]: 'present' }
+          },
+          {
+            id: 'STU-2027-002',
+            name: 'Nipuni Fernando',
+            phone: '0758884433',
+            parentPhone: '0773332211',
+            classId: 'cls_2027_chem',
+            feeTier: 'half',
+            payments: {
+              [ymPrev]: { amount: 1750, method: 'Bank Transfer', date: lastMonthDate, receipt: 'REC-00103', notes: 'Half card' }
+            },
+            attendance: { [d1]: 'present', [d2]: 'present', [d3]: 'late', [today]: 'present' }
+          },
+          {
+            id: 'STU-2027-003',
+            name: "Kavindu D'Silva",
+            phone: '0762223344',
+            parentPhone: '0714445566',
+            classId: 'cls_2027_chem',
+            feeTier: 'full',
+            payments: {},
+            attendance: { [d1]: 'absent', [d2]: 'present', [d3]: 'absent', [today]: 'absent' }
+          },
+          {
+            id: 'STU-2028-001',
+            name: 'Sahan Jayasinghe',
+            phone: '0715556677',
+            parentPhone: '0715556600',
+            classId: 'cls_2028_chem',
+            feeTier: 'full',
+            payments: {
+              [ymCurr]: { amount: 3500, method: 'Bank Transfer', date: today, receipt: 'REC-00201', notes: 'Slip verified' }
+            },
+            attendance: { [d1]: 'present', [d3]: 'present', [today]: 'late' }
+          },
+          {
+            id: 'STU-2026-001',
+            name: 'Tharushi Perera',
+            phone: '0701122334',
+            parentPhone: '0779988776',
+            classId: 'cls_2026_rev',
+            feeTier: 'free',
+            payments: {
+              [ymCurr]: { amount: 0, method: 'Free Card', date: today, receipt: 'REC-00301', notes: 'Scholarship free card' }
+            },
+            attendance: { [d1]: 'present', [d2]: 'present', [d3]: 'present', [today]: 'present' }
+          }
+        ],
+        logs: [
+          { id: 'log_1', ts: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }), date: today, type: 'payment', text: `Kamal Silva paid LKR 3,500 (${ymCurr}, Cash)` },
+          { id: 'log_2', ts: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }), date: today, type: 'attendance', text: `Nipuni Fernando marked PRESENT (${today})` }
+        ]
+      };
+    }
+
+    let appData = makeDefaultData();
+    let cloudConfig = { url: DEFAULT_CLOUD_URL, pin: '', autoSyncSec: 15, unlocked: false };
+    let cloudPollTimer = null;
+    let isCloudBusy = false;
+    let selectedStudentId = null;
+    let activeTabId = 'tab-checkin';
+    let html5QrScannerInstance = null;
+    let isScannerActive = false;
+    let lastScanInfo = { id: '', time: 0 };
+    let revenueChartInstance = null;
+    let pendingConfirmAction = null;
+    let studentAttViewMode = 'month';
+    let settingsDebounceTimer = null;
+
+    function escapeHtml(str) {
+      return String(str ?? '').replace(/[&<>"']/g, c => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[c]));
+    }
+
+    function getActiveYM() {
+      return `${appData.activeYear}-${appData.activeMonth}`;
+    }
+
+    function getClassById(classId) {
+      return appData.classes.find(c => c.id === classId) || { id: '', name: 'Unassigned', fee: 0 };
+    }
+
+    function getExpectedFee(student) {
+      const cls = getClassById(student.classId);
+      if (student.feeTier === 'free') return 0;
+      if (student.feeTier === 'half') return Math.round(cls.fee / 2);
+      return cls.fee;
+    }
+
+    function getFilteredStudents() {
+      if (!appData.activeClassId || appData.activeClassId === 'ALL') return appData.students;
+      return appData.students.filter(s => s.classId === appData.activeClassId);
+    }
+
+    function getClassDates(classId, monthPrefix = null) {
+      const dateSet = new Set();
+      appData.students.forEach(s => {
+        if (classId && classId !== 'ALL' && s.classId !== classId) return;
+        if (!s.attendance) return;
+        Object.keys(s.attendance).forEach(dt => {
+          if (!monthPrefix || dt.startsWith(monthPrefix)) dateSet.add(dt);
+        });
+      });
+      return [...dateSet].sort().reverse();
+    }
+
+    function formatWaPhone(phone) {
+      const digits = String(phone || '').replace(/[^0-9]/g, '');
+      if (digits.startsWith('0')) return '94' + digits.slice(1);
+      return digits;
+    }
+
+    function buildWaUrl(phone, text) {
+      return `https://wa.me/${formatWaPhone(phone)}?text=${encodeURIComponent(text)}`;
+    }
+
+    function fillTemplate(tpl, vars) {
+      return String(tpl || '')
+        .replace(/\{name\}/g, vars.name || '')
+        .replace(/\{class\}/g, vars.className || '')
+        .replace(/\{month\}/g, vars.month || '')
+        .replace(/\{amount\}/g, vars.amount != null ? Number(vars.amount).toLocaleString() : '0')
+        .replace(/\{receipt\}/g, vars.receipt || '')
+        .replace(/\{brand\}/g, appData.brandName || 'Tuition Pass');
+    }
+
+    function playTone(type) {
+      try {
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        const playBeep = (freq, startOffset, duration) => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = type === 'warn' ? 'sawtooth' : 'sine';
+          osc.frequency.setValueAtTime(freq, ctx.currentTime + startOffset);
+          gain.gain.setValueAtTime(0.08, ctx.currentTime + startOffset);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(ctx.currentTime + startOffset);
+          osc.stop(ctx.currentTime + startOffset + duration);
+        };
+        if (type === 'warn') {
+          playBeep(360, 0, 0.14);
+          playBeep(280, 0.18, 0.18);
+        } else {
+          playBeep(880, 0, 0.12);
+          playBeep(1175, 0.11, 0.12);
+        }
+      } catch (e) {}
+    }
+
+    function showToast(message, variant = 'success') {
+      const container = document.getElementById('toast-container');
+      const colors = {
+        success: 'bg-emerald-950/95 border-emerald-600/60 text-emerald-200',
+        warn: 'bg-amber-950/95 border-amber-500/60 text-amber-200',
+        error: 'bg-rose-950/95 border-rose-500/60 text-rose-200',
+        info: 'bg-indigo-950/95 border-indigo-500/60 text-indigo-200'
+      };
+      const icons = {
+        success: 'check-circle-2',
+        warn: 'alert-triangle',
+        error: 'x-circle',
+        info: 'info'
+      };
+      const el = document.createElement('div');
+      el.className = `pointer-events-auto border px-3.5 py-2.5 rounded-xl shadow-xl text-xs font-semibold flex items-center gap-2.5 animate-pop ${colors[variant] || colors.info}`;
+      el.innerHTML = `<i data-lucide="${icons[variant] || 'info'}" class="w-4 h-4 shrink-0"></i><span class="flex-1">${escapeHtml(message)}</span>`;
+      container.appendChild(el);
+      refreshIcons();
+      setTimeout(() => { el.remove(); }, 3400);
+    }
+
+    function askConfirm(title, message, onConfirm) {
+      document.getElementById('confirm-modal-title').textContent = title;
+      document.getElementById('confirm-modal-message').textContent = message;
+      pendingConfirmAction = onConfirm;
+      document.getElementById('confirm-modal').classList.remove('hidden');
+    }
+
+    function closeConfirmModal() {
+      document.getElementById('confirm-modal').classList.add('hidden');
+      pendingConfirmAction = null;
+    }
+
+    function addLog(type, text) {
+      if (!Array.isArray(appData.logs)) appData.logs = [];
+      appData.logs.unshift({
+        id: 'log_' + Date.now() + '_' + Math.floor(Math.random() * 999),
+        ts: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        date: getTodayISO(),
+        type,
+        text
+      });
+      if (appData.logs.length > 150) appData.logs = appData.logs.slice(0, 150);
+    }
+
+    /* ========================================================= */
+    /* GOOGLE SHEETS LIVE CLOUD SYNC ENGINE                      */
+    /* ========================================================= */
+    function isCloudConfigured() {
+      return Boolean(cloudConfig.url && cloudConfig.url.startsWith('https://') && cloudConfig.pin);
+    }
+
+    function setCloudStatusUI(state, detail = '') {
+      const dotDesktop = document.getElementById('cloud-dot-desktop');
+      const lblDesktop = document.getElementById('cloud-label-desktop');
+      const dotMobile = document.getElementById('cloud-dot-mobile');
+      const lblMobile = document.getElementById('cloud-label-mobile');
+      const panelBadge = document.getElementById('cloud-panel-badge');
+
+      const map = {
+        local: { dot: 'bg-slate-500', dText: 'Local Only', mText: 'Local', badge: 'Not Connected', badgeCls: 'bg-slate-800 border-slate-700 text-slate-300' },
+        syncing: { dot: 'bg-sky-400 animate-pulse', dText: 'Syncing...', mText: 'Sync...', badge: 'Syncing...', badgeCls: 'bg-sky-950 border-sky-700 text-sky-300' },
+        synced: { dot: 'bg-emerald-400', dText: detail ? `Live • ${detail}` : 'Live Sheet', mText: 'Live', badge: detail ? `Connected (${detail})` : 'Connected', badgeCls: 'bg-emerald-950 border-emerald-700 text-emerald-300' },
+        error: { dot: 'bg-rose-500', dText: 'Sync Error', mText: 'Error', badge: detail || 'Sync Error', badgeCls: 'bg-rose-950 border-rose-700 text-rose-300' }
+      };
+      const cfg = map[state] || map.local;
+      if (dotDesktop) dotDesktop.className = `w-2 h-2 rounded-full ${cfg.dot}`;
+      if (lblDesktop) lblDesktop.textContent = cfg.dText;
+      if (dotMobile) dotMobile.className = `w-2 h-2 rounded-full ${cfg.dot}`;
+      if (lblMobile) lblMobile.textContent = cfg.mText;
+      if (panelBadge) {
+        panelBadge.textContent = cfg.badge;
+        panelBadge.className = `text-[11px] font-bold px-2.5 py-1 rounded-xl border ${cfg.badgeCls}`;
+      }
+    }
+
+    function loadCloudConfig() {
+      try {
+        const raw = localStorage.getItem(CLOUD_CONFIG_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          cloudConfig = Object.assign({ url: DEFAULT_CLOUD_URL, pin: '', autoSyncSec: 15, unlocked: false }, parsed);
+          if (!cloudConfig.url) cloudConfig.url = DEFAULT_CLOUD_URL;
+        }
+      } catch (e) {}
+      document.getElementById('cloud-url-input').value = cloudConfig.url || DEFAULT_CLOUD_URL;
+      document.getElementById('cloud-pin-input').value = cloudConfig.pin || '';
+      document.getElementById('cloud-interval-select').value = String(cloudConfig.autoSyncSec ?? 15);
+      setCloudStatusUI(isCloudConfigured() ? 'synced' : 'local');
+    }
+
+    function showPinLockScreen() {
+      const el = document.getElementById('pin-lock-screen');
+      const err = document.getElementById('pin-lock-error');
+      const inp = document.getElementById('pin-lock-input');
+      document.getElementById('lock-brand-title').textContent = appData.brandName || 'Tuition Pass Pro';
+      err.classList.add('hidden');
+      err.textContent = '';
+      inp.value = '';
+      el.classList.remove('hidden');
+      refreshIcons();
+      setTimeout(() => inp.focus(), 80);
+    }
+
+    function hidePinLockScreen() {
+      document.getElementById('pin-lock-screen').classList.add('hidden');
+    }
+
+    function saveCloudConfig() {
+      try {
+        localStorage.setItem(CLOUD_CONFIG_KEY, JSON.stringify(cloudConfig));
+      } catch (e) {}
+    }
+
+    function restartCloudPolling() {
+      if (cloudPollTimer) {
+        clearInterval(cloudPollTimer);
+        cloudPollTimer = null;
+      }
+      if (!isCloudConfigured() || !cloudConfig.autoSyncSec || Number(cloudConfig.autoSyncSec) <= 0) return;
+      cloudPollTimer = setInterval(() => {
+        // Avoid interrupting user while typing in an input or modal
+        const activeEl = document.activeElement;
+        const isTyping = activeEl && ['INPUT', 'TEXTAREA', 'SELECT'].includes(activeEl.tagName);
+        const modalOpen = !document.getElementById('payment-modal').classList.contains('hidden');
+        if (!isTyping && !modalOpen && !isCloudBusy) {
+          pullFromCloud(true);
+        }
+      }, Number(cloudConfig.autoSyncSec) * 1000);
+    }
+
+    async function pullFromCloud(silent = false) {
+      if (!isCloudConfigured()) {
+        if (!silent) showToast('Enter your Google Apps Script URL in Cloud & Data first.', 'warn');
+        return false;
+      }
+      isCloudBusy = true;
+      if (!silent) setCloudStatusUI('syncing');
+      try {
+        const sep = cloudConfig.url.includes('?') ? '&' : '?';
+        const res = await fetch(`${cloudConfig.url}${sep}action=getAll&pin=${encodeURIComponent(cloudConfig.pin)}&t=${Date.now()}`);
+        const json = await res.json();
+        if (!json || !json.ok) {
+          throw new Error((json && json.error) || 'Invalid response from Sheet');
+        }
+        const d = json.data || {};
+        if (d.brandName) appData.brandName = d.brandName;
+        if (d.waReminderTemplate) appData.waReminderTemplate = d.waReminderTemplate;
+        if (d.waReceiptTemplate) appData.waReceiptTemplate = d.waReceiptTemplate;
+        if (Array.isArray(d.classes) && d.classes.length > 0) appData.classes = d.classes;
+        if (Array.isArray(d.students)) appData.students = d.students;
+        if (Array.isArray(d.logs)) appData.logs = d.logs;
+
+        saveData();
+        populateGlobalControls();
+        renderAll();
+        const nowTime = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        setCloudStatusUI('synced', nowTime);
+        if (!silent) showToast('Synced latest data from Google Sheets', 'success');
+        return true;
+      } catch (err) {
+        setCloudStatusUI('error', 'Check URL/PIN');
+        if (!silent) showToast(`Sync failed: ${err.message || 'Check URL & PIN'}`, 'error');
+        return false;
+      } finally {
+        isCloudBusy = false;
+      }
+    }
+
+    async function cloudPost(payload, silent = true) {
+      if (!isCloudConfigured()) return false;
+      isCloudBusy = true;
+      setCloudStatusUI('syncing');
+      try {
+        const res = await fetch(cloudConfig.url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify(Object.assign({ pin: cloudConfig.pin }, payload))
+        });
+        const json = await res.json();
+        if (!json || !json.ok) throw new Error((json && json.error) || 'Write failed');
+        const nowTime = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        setCloudStatusUI('synced', nowTime);
+        if (!silent) showToast('Saved to Google Sheets', 'success');
+        return true;
+      } catch (err) {
+        setCloudStatusUI('error', 'Offline / Error');
+        if (!silent) showToast(`Cloud save failed: ${err.message || 'Saved locally'}`, 'warn');
+        return false;
+      } finally {
+        isCloudBusy = false;
+      }
+    }
+
+    function scheduleSettingsSync() {
+      if (!isCloudConfigured()) return;
+      if (settingsDebounceTimer) clearTimeout(settingsDebounceTimer);
+      settingsDebounceTimer = setTimeout(() => {
+        cloudPost({
+          action: 'saveSettings',
+          settings: {
+            brandName: appData.brandName,
+            waReminderTemplate: appData.waReminderTemplate,
+            waReceiptTemplate: appData.waReceiptTemplate
+          }
+        }, true);
+      }, 900);
+    }
+
+    function loadData() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && Array.isArray(parsed.classes) && Array.isArray(parsed.students)) {
+            appData = Object.assign(makeDefaultData(), parsed);
+            return;
+          }
+        }
+      } catch (e) {}
+      appData = makeDefaultData();
+      saveData();
+    }
+
+    function saveData() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(appData));
+      } catch (e) {}
+    }
+
+    function populateGlobalControls() {
+      document.getElementById('header-brand-name').textContent = appData.brandName || 'Tuition Pass Pro';
+      document.getElementById('print-brand-input').value = appData.brandName || 'Tuition Pass Pro';
+
+      const classSel = document.getElementById('global-class-select');
+      const studentClassSel = document.getElementById('student-class-input');
+      classSel.innerHTML = '<option value="ALL" class="bg-slate-900">All Batches</option>';
+      studentClassSel.innerHTML = '';
+
+      appData.classes.forEach(c => {
+        const opt1 = document.createElement('option');
+        opt1.value = c.id;
+        opt1.className = 'bg-slate-900';
+        opt1.textContent = `${c.name} (LKR ${c.fee.toLocaleString()})`;
+        classSel.appendChild(opt1);
+
+        const opt2 = document.createElement('option');
+        opt2.value = c.id;
+        opt2.textContent = `${c.name} (LKR ${c.fee.toLocaleString()})`;
+        studentClassSel.appendChild(opt2);
+      });
+
+      if (appData.activeClassId !== 'ALL' && !appData.classes.some(c => c.id === appData.activeClassId)) {
+        appData.activeClassId = 'ALL';
+      }
+      classSel.value = appData.activeClassId;
+
+      const yearSel = document.getElementById('global-year-select');
+      if (![...yearSel.options].some(o => o.value === appData.activeYear)) {
+        const yOpt = document.createElement('option');
+        yOpt.value = appData.activeYear;
+        yOpt.className = 'bg-slate-900';
+        yOpt.textContent = appData.activeYear;
+        yearSel.appendChild(yOpt);
+      }
+      yearSel.value = appData.activeYear;
+
+      const monthSel = document.getElementById('global-month-select');
+      monthSel.innerHTML = '';
+      MONTHS.forEach(m => {
+        const o = document.createElement('option');
+        o.value = m;
+        o.className = 'bg-slate-900';
+        o.textContent = m;
+        monthSel.appendChild(o);
+      });
+      monthSel.value = appData.activeMonth;
+
+      document.getElementById('wa-reminder-template').value = appData.waReminderTemplate || WA_PRESETS.en.reminder;
+      document.getElementById('wa-receipt-template').value = appData.waReceiptTemplate || WA_PRESETS.en.receipt;
+
+      updateActiveYmLabels();
+    }
+
+    function updateActiveYmLabels() {
+      const lbl = `${appData.activeMonth} ${appData.activeYear}`;
+      document.querySelectorAll('.active-ym-label').forEach(el => { el.textContent = lbl; });
+      const cyl = document.getElementById('chart-year-lbl');
+      if (cyl) cyl.textContent = appData.activeYear;
+    }
+
+    function switchTab(tabId) {
+      activeTabId = tabId;
+      document.querySelectorAll('.tab-content').forEach(el => el.classList.add('hidden'));
+      const target = document.getElementById(tabId);
+      if (target) target.classList.remove('hidden');
+
+      document.querySelectorAll('.nav-tab-btn').forEach(btn => {
+        const isCurrent = btn.dataset.tab === tabId;
+        btn.className = isCurrent
+          ? 'nav-tab-btn flex-1 min-w-[110px] py-2.5 px-3 rounded-xl font-bold text-xs flex items-center justify-center gap-2 transition-all bg-indigo-600 text-white shadow-md shadow-indigo-600/30'
+          : 'nav-tab-btn flex-1 min-w-[110px] py-2.5 px-3 rounded-xl font-bold text-xs flex items-center justify-center gap-2 transition-all text-slate-400 hover:text-slate-200 hover:bg-slate-800';
+      });
+
+      document.querySelectorAll('.mobile-nav-btn').forEach(btn => {
+        const isCurrent = btn.dataset.tab === tabId;
+        btn.className = isCurrent
+          ? 'mobile-nav-btn flex flex-col items-center justify-center py-1.5 rounded-xl text-[10px] font-bold text-indigo-400 bg-indigo-500/15'
+          : 'mobile-nav-btn flex flex-col items-center justify-center py-1.5 rounded-xl text-[10px] font-bold text-slate-400';
+      });
+
+      const moreBtn = document.getElementById('btn-mobile-more');
+      const isMoreActive = ['tab-print', 'tab-remind', 'tab-settings'].includes(tabId);
+      moreBtn.className = isMoreActive
+        ? 'flex flex-col items-center justify-center py-1.5 rounded-xl text-[10px] font-bold text-indigo-400 bg-indigo-500/15'
+        : 'flex flex-col items-center justify-center py-1.5 rounded-xl text-[10px] font-bold text-slate-400';
+
+      if (tabId !== 'tab-checkin') stopCameraScanner();
+      closeMobileMoreSheet();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      renderAll();
+    }
+
+    function openMobileMoreSheet() {
+      const sheet = document.getElementById('mobile-more-sheet');
+      sheet.classList.remove('hidden');
+      sheet.classList.add('flex');
+      refreshIcons();
+    }
+
+    function closeMobileMoreSheet() {
+      const sheet = document.getElementById('mobile-more-sheet');
+      sheet.classList.add('hidden');
+      sheet.classList.remove('flex');
+    }
+
+    function renderAll() {
+      updateActiveYmLabels();
+      renderGateStats();
+      renderQuickSearchResults();
+      if (selectedStudentId) {
+        const st = appData.students.find(s => s.id === selectedStudentId);
+        if (st) renderCheckinStudentCard(st);
+        else {
+          selectedStudentId = null;
+          document.getElementById('checkin-student-card').classList.add('hidden');
+          document.getElementById('checkin-empty-state').classList.remove('hidden');
+        }
+      }
+      if (activeTabId === 'tab-attendance') renderAttendanceSheet();
+      if (activeTabId === 'tab-dashboard') renderDashboard();
+      if (activeTabId === 'tab-students') renderStudentDirectory();
+      if (activeTabId === 'tab-print') renderPrintStudio();
+      if (activeTabId === 'tab-remind') renderRemindTab();
+      if (activeTabId === 'tab-settings') renderClassFolders();
+      refreshIcons();
+    }
+
+    function renderGateStats() {
+      const list = getFilteredStudents();
+      const today = getTodayISO();
+      const ym = getActiveYM();
+      let present = 0, paid = 0, unpaid = 0, todayCash = 0;
+
+      list.forEach(s => {
+        const att = s.attendance && s.attendance[today];
+        if (att === 'present' || att === 'late') present++;
+        const pay = s.payments && s.payments[ym];
+        if (pay) paid++; else unpaid++;
+
+        if (s.payments) {
+          Object.values(s.payments).forEach(p => {
+            if (p && p.date === today) todayCash += Number(p.amount || 0);
+          });
+        }
+      });
+
+      document.getElementById('gate-present-count').textContent = present;
+      document.getElementById('gate-paid-count').textContent = paid;
+      document.getElementById('gate-unpaid-count').textContent = unpaid;
+      document.getElementById('gate-today-cash').textContent = `LKR ${todayCash.toLocaleString()}`;
+    }
+
+    function startCameraScanner() {
+      if (isScannerActive) return;
+      const placeholder = document.getElementById('camera-placeholder');
+      const stopBtn = document.getElementById('btn-stop-camera');
+      const statusBar = document.getElementById('camera-status-bar');
+      const facing = document.getElementById('camera-select').value || 'environment';
+
+      if (typeof Html5Qrcode === 'undefined') {
+        showToast('QR Scanner library not loaded. Use Quick Lookup below.', 'warn');
+        return;
+      }
+
+      placeholder.classList.add('hidden');
+      try {
+        html5QrScannerInstance = new Html5Qrcode('qr-reader');
+        html5QrScannerInstance.start(
+          { facingMode: facing },
+          { fps: 10, qrbox: { width: 200, height: 200 } },
+          (decodedText) => handleQrDecoded(decodedText),
+          () => {}
+        ).then(() => {
+          isScannerActive = true;
+          stopBtn.classList.remove('hidden');
+          statusBar.className = 'text-[11px] font-semibold text-emerald-400 bg-emerald-950/60 px-3 py-2 rounded-xl border border-emerald-800 flex items-center gap-2';
+          statusBar.innerHTML = '<i data-lucide="camera" class="w-3.5 h-3.5 animate-pulse shrink-0"></i><span>Camera active — point at student Square Pass</span>';
+          refreshIcons();
+        }).catch(() => {
+          isScannerActive = false;
+          placeholder.classList.remove('hidden');
+          stopBtn.classList.add('hidden');
+          statusBar.className = 'text-[11px] font-semibold text-amber-400 bg-amber-950/60 px-3 py-2 rounded-xl border border-amber-800 flex items-center gap-2';
+          statusBar.innerHTML = '<i data-lucide="alert-triangle" class="w-3.5 h-3.5 shrink-0"></i><span>Camera unavailable. Use Photo QR or Quick Lookup below.</span>';
+          refreshIcons();
+        });
+      } catch (e) {
+        placeholder.classList.remove('hidden');
+      }
+    }
+
+    function stopCameraScanner() {
+      const placeholder = document.getElementById('camera-placeholder');
+      const stopBtn = document.getElementById('btn-stop-camera');
+      if (html5QrScannerInstance && isScannerActive) {
+        html5QrScannerInstance.stop().then(() => {
+          isScannerActive = false;
+          placeholder.classList.remove('hidden');
+          stopBtn.classList.add('hidden');
+        }).catch(() => {
+          isScannerActive = false;
+          placeholder.classList.remove('hidden');
+          stopBtn.classList.add('hidden');
+        });
+      }
+    }
+
+    function handleQrDecoded(rawText) {
+      let cleanId = String(rawText || '').trim();
+      if (cleanId.includes('|')) {
+        cleanId = cleanId.split('|')[0].replace(/^STU:/i, '').trim();
+      } else {
+        cleanId = cleanId.replace(/^STU:/i, '').trim();
+      }
+
+      const now = Date.now();
+      if (lastScanInfo.id === cleanId.toLowerCase() && now - lastScanInfo.time < 3000) {
+        return;
+      }
+      lastScanInfo = { id: cleanId.toLowerCase(), time: now };
+
+      const student = appData.students.find(s => s.id.toLowerCase() === cleanId.toLowerCase());
+      if (!student) {
+        playTone('warn');
+        showToast(`Unknown QR code: "${cleanId}"`, 'error');
+        return;
+      }
+
+      const autoAttend = document.getElementById('auto-attend-toggle').checked;
+      if (autoAttend) {
+        markStudentAttendance(student.id, getTodayISO(), 'present', true);
+      }
+
+      const isPaid = Boolean(student.payments && student.payments[getActiveYM()]);
+      playTone(isPaid ? 'ok' : 'warn');
+      showToast(
+        isPaid
+          ? `${student.name} — PAID & Checked In`
+          : `${student.name} — Checked In (FEE UNPAID for ${appData.activeMonth})`,
+        isPaid ? 'success' : 'warn'
+      );
+
+      selectedStudentId = student.id;
+      renderAll();
+    }
+
+    function renderQuickSearchResults() {
+      const q = (document.getElementById('quick-search-input').value || '').toLowerCase().trim();
+      const container = document.getElementById('quick-search-results');
+      let list = getFilteredStudents();
+
+      if (q) {
+        list = appData.students.filter(s =>
+          s.name.toLowerCase().includes(q) ||
+          s.id.toLowerCase().includes(q) ||
+          (s.phone || '').includes(q) ||
+          (s.parentPhone || '').includes(q)
+        );
+      }
+
+      if (list.length === 0) {
+        container.innerHTML = '<p class="text-xs text-slate-500 text-center py-4">No matching students found.</p>';
+        return;
+      }
+
+      const today = getTodayISO();
+      const ym = getActiveYM();
+
+      container.innerHTML = list.slice(0, 12).map(s => {
+        const cls = getClassById(s.classId);
+        const paid = Boolean(s.payments && s.payments[ym]);
+        const att = s.attendance && s.attendance[today];
+        const isSelected = s.id === selectedStudentId;
+        return `
+          <button type="button" data-select-student="${escapeHtml(s.id)}" class="w-full min-h-[52px] text-left p-2.5 rounded-xl border transition-all flex items-center justify-between gap-2 ${
+            isSelected ? 'bg-indigo-950/70 border-indigo-500' : 'bg-slate-950 hover:bg-slate-800/80 border-slate-800'
+          }">
+            <div class="min-w-0">
+              <div class="flex items-center gap-2">
+                <span class="font-bold text-xs text-white truncate">${escapeHtml(s.name)}</span>
+                ${att === 'present' ? '<span class="text-[9px] font-bold bg-sky-500/15 text-sky-300 px-1.5 py-0.5 rounded">IN</span>' : ''}
+                ${att === 'late' ? '<span class="text-[9px] font-bold bg-amber-500/15 text-amber-300 px-1.5 py-0.5 rounded">LATE</span>' : ''}
+                ${att === 'absent' ? '<span class="text-[9px] font-bold bg-rose-500/15 text-rose-300 px-1.5 py-0.5 rounded">ABS</span>' : ''}
+              </div>
+              <p class="text-[10px] text-slate-400 truncate">${escapeHtml(s.id)} • ${escapeHtml(cls.name)}</p>
+            </div>
+            <span class="shrink-0 text-[10px] font-extrabold px-2 py-1 rounded-lg border ${
+              paid ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' : 'bg-rose-500/15 text-rose-300 border-rose-500/30'
+            }">${paid ? 'PAID' : 'UNPAID'}</span>
+          </button>
+        `;
+      }).join('');
+    }
+
+    function renderCheckinStudentCard(student) {
+      document.getElementById('checkin-empty-state').classList.add('hidden');
+      const card = document.getElementById('checkin-student-card');
+      card.classList.remove('hidden');
+
+      const cls = getClassById(student.classId);
+      const today = getTodayISO();
+      const ym = getActiveYM();
+      const currPay = student.payments && student.payments[ym];
+      const expectedFee = getExpectedFee(student);
+      const todayAtt = (student.attendance && student.attendance[today]) || '';
+
+      const tierBadge = student.feeTier === 'free'
+        ? '<span class="text-[10px] font-bold bg-violet-500/15 text-violet-300 border border-violet-500/30 px-2 py-0.5 rounded-md">FREE CARD</span>'
+        : student.feeTier === 'half'
+          ? '<span class="text-[10px] font-bold bg-amber-500/15 text-amber-300 border border-amber-500/30 px-2 py-0.5 rounded-md">HALF CARD</span>'
+          : '<span class="text-[10px] font-bold bg-slate-800 text-slate-300 border border-slate-700 px-2 py-0.5 rounded-md">FULL CARD</span>';
+
+      let waReceiptBtn = '';
+      if (currPay) {
+        const msg = fillTemplate(appData.waReceiptTemplate, {
+          name: student.name,
+          className: cls.name,
+          month: `${appData.activeMonth} ${appData.activeYear}`,
+          amount: currPay.amount,
+          receipt: currPay.receipt
+        });
+        waReceiptBtn = `
+          <a href="${buildWaUrl(student.parentPhone || student.phone, msg)}" target="_blank" rel="noopener noreferrer" class="min-h-[40px] bg-emerald-600 hover:bg-emerald-500 text-white font-bold px-3 py-2 rounded-xl text-xs flex items-center gap-1.5 shadow">
+            <i data-lucide="message-circle" class="w-3.5 h-3.5"></i> Receipt
+          </a>
+        `;
+      }
+
+      const monthPrefix = getMonthPrefix(appData.activeYear, appData.activeMonth);
+      const classDates = getClassDates(student.classId, studentAttViewMode === 'month' ? monthPrefix : null);
+      const studentOwnDates = Object.keys(student.attendance || {}).filter(dt => studentAttViewMode === 'all' || dt.startsWith(monthPrefix));
+      const allDates = [...new Set([...classDates, ...studentOwnDates])].sort().reverse();
+
+      let pCnt = 0, lCnt = 0, aCnt = 0;
+      const dateChipsHtml = allDates.length === 0
+        ? '<p class="text-xs text-slate-500 py-2">No class dates recorded for this period yet.</p>'
+        : allDates.map(dt => {
+            const st = (student.attendance && student.attendance[dt]) || 'absent';
+            if (st === 'present') pCnt++;
+            else if (st === 'late') lCnt++;
+            else aCnt++;
+
+            const styles = st === 'present'
+              ? 'bg-emerald-950/70 border-emerald-600/60 text-emerald-200'
+              : st === 'late'
+                ? 'bg-amber-950/70 border-amber-500/60 text-amber-200'
+                : 'bg-rose-950/60 border-rose-600/50 text-rose-200';
+            const badge = st === 'present' ? 'PRESENT' : st === 'late' ? 'LATE' : 'ABSENT';
+            const nextStatus = st === 'present' ? 'late' : st === 'late' ? 'absent' : 'present';
+
+            return `
+              <button type="button" data-cycle-att-student="${escapeHtml(student.id)}" data-cycle-att-date="${escapeHtml(dt)}" data-cycle-att-next="${nextStatus}" title="Tap to change status" class="px-2.5 py-2 rounded-xl border text-left transition-all active:scale-95 flex items-center justify-between gap-2 ${styles}">
+                <div class="min-w-0">
+                  <div class="text-[11px] font-extrabold leading-tight truncate">${escapeHtml(formatShortDate(dt))}</div>
+                  <div class="text-[9px] opacity-75 font-mono">${escapeHtml(dt)}</div>
+                </div>
+                <span class="text-[9px] font-black px-1.5 py-0.5 rounded bg-black/25 shrink-0">${badge}</span>
+              </button>
+            `;
+          }).join('');
+
+      const totalDays = pCnt + lCnt + aCnt;
+      const attPct = totalDays > 0 ? Math.round(((pCnt + lCnt) / totalDays) * 100) : 0;
+
+      const monthTiles = MONTHS.map(m => {
+        const key = `${appData.activeYear}-${m}`;
+        const pay = student.payments && student.payments[key];
+        const isCurrent = m === appData.activeMonth;
+        return `
+          <button type="button" data-open-pay-modal="${escapeHtml(student.id)}" data-pay-ym="${escapeHtml(key)}" class="min-h-[62px] p-2.5 rounded-xl border text-left transition-all active:scale-95 ${
+            pay
+              ? 'bg-emerald-950/60 border-emerald-600/60 text-emerald-200'
+              : 'bg-slate-950 border-slate-800 text-slate-400 hover:border-slate-600'
+          } ${isCurrent ? 'ring-2 ring-indigo-500' : ''}">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-extrabold ${pay ? 'text-white' : 'text-slate-300'}">${m}</span>
+              <span class="text-[9px] font-black ${pay ? 'text-emerald-400' : 'text-slate-500'}">${pay ? 'PAID' : 'DUE'}</span>
+            </div>
+            <div class="text-[10px] mt-1 font-semibold truncate ${pay ? 'text-emerald-300' : 'text-slate-500'}">
+              ${pay ? `LKR ${Number(pay.amount).toLocaleString()}` : `LKR ${expectedFee.toLocaleString()}`}
+            </div>
+            ${pay ? `<div class="text-[9px] text-emerald-400/80 truncate">${escapeHtml(pay.method)}</div>` : '<div class="text-[9px] text-slate-600">Tap to pay</div>'}
+          </button>
+        `;
+      }).join('');
+
+      card.innerHTML = `
+        <div class="p-3.5 sm:p-4 rounded-2xl border ${
+          currPay ? 'bg-emerald-950/40 border-emerald-600/50' : 'bg-rose-950/40 border-rose-600/50'
+        }">
+          <div class="flex flex-wrap items-start justify-between gap-2.5">
+            <div class="min-w-0">
+              <div class="flex flex-wrap items-center gap-1.5">
+                <span class="text-[10px] font-bold text-indigo-300 bg-indigo-950 border border-indigo-700 px-2 py-0.5 rounded-md">${escapeHtml(cls.name)}</span>
+                ${tierBadge}
+              </div>
+              <h3 class="text-lg sm:text-xl font-black text-white mt-1.5 break-words">${escapeHtml(student.name)}</h3>
+              <p class="text-xs text-slate-300">${escapeHtml(student.id)} • ${escapeHtml(student.phone)}</p>
+            </div>
+            <div class="text-left sm:text-right">
+              <div class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl font-black text-xs ${
+                currPay ? 'bg-emerald-500 text-slate-950' : 'bg-rose-500 text-white'
+              }">
+                <i data-lucide="${currPay ? 'check-circle-2' : 'alert-triangle'}" class="w-3.5 h-3.5"></i>
+                ${currPay ? `PAID (${appData.activeMonth})` : `UNPAID (${appData.activeMonth})`}
+              </div>
+              <p class="text-[11px] font-semibold mt-1 ${currPay ? 'text-emerald-300' : 'text-rose-300'}">
+                ${currPay ? `LKR ${Number(currPay.amount).toLocaleString()} • ${escapeHtml(currPay.method)}` : `Due: LKR ${expectedFee.toLocaleString()}`}
+              </p>
+            </div>
+          </div>
+
+          <div class="mt-3.5 pt-3 border-t border-white/10 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
+            <div class="grid grid-cols-3 sm:flex items-center gap-1.5">
+              <button type="button" data-att-student="${escapeHtml(student.id)}" data-att-status="present" class="min-h-[40px] px-3 py-2 rounded-xl text-xs font-bold border transition-all flex items-center justify-center gap-1 ${
+                todayAtt === 'present' ? 'bg-sky-500 text-slate-950 border-sky-400 shadow' : 'bg-slate-900/80 text-slate-300 border-slate-700 hover:bg-slate-800'
+              }"><i data-lucide="check" class="w-3.5 h-3.5"></i>Present</button>
+              <button type="button" data-att-student="${escapeHtml(student.id)}" data-att-status="late" class="min-h-[40px] px-3 py-2 rounded-xl text-xs font-bold border transition-all flex items-center justify-center ${
+                todayAtt === 'late' ? 'bg-amber-500 text-slate-950 border-amber-400 shadow' : 'bg-slate-900/80 text-slate-300 border-slate-700 hover:bg-slate-800'
+              }">Late</button>
+              <button type="button" data-att-student="${escapeHtml(student.id)}" data-att-status="absent" class="min-h-[40px] px-3 py-2 rounded-xl text-xs font-bold border transition-all flex items-center justify-center ${
+                todayAtt === 'absent' ? 'bg-rose-500 text-white border-rose-400 shadow' : 'bg-slate-900/80 text-slate-300 border-slate-700 hover:bg-slate-800'
+              }">Absent</button>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2">
+              ${!currPay ? `
+                <button type="button" data-quick-pay="${escapeHtml(student.id)}" class="flex-1 sm:flex-none min-h-[40px] bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black px-3.5 py-2 rounded-xl text-xs shadow-lg shadow-emerald-500/20 flex items-center justify-center gap-1.5">
+                  <i data-lucide="zap" class="w-3.5 h-3.5"></i> Pay LKR ${expectedFee.toLocaleString()}
+                </button>
+              ` : waReceiptBtn}
+              <button type="button" data-open-pay-modal="${escapeHtml(student.id)}" data-pay-ym="${escapeHtml(ym)}" class="min-h-[40px] bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold px-3 py-2 rounded-xl text-xs border border-slate-700">
+                ${currPay ? 'Edit / Undo' : 'Custom Pay'}
+              </button>
+              <button type="button" data-print-student="${escapeHtml(student.id)}" class="min-h-[40px] bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/30 font-bold px-3 py-2 rounded-xl text-xs flex items-center gap-1">
+                <i data-lucide="printer" class="w-3.5 h-3.5"></i> Pass
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div class="bg-slate-950/70 border border-slate-800 rounded-2xl p-3.5 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h4 class="text-xs font-extrabold text-white flex items-center gap-1.5">
+                <i data-lucide="calendar-days" class="w-4 h-4 text-sky-400"></i>
+                Attendance Dates (${studentAttViewMode === 'month' ? `${escapeHtml(appData.activeMonth)} ${escapeHtml(appData.activeYear)}` : 'All Dates'})
+              </h4>
+              <p class="text-[11px] text-slate-400 mt-0.5">
+                <span class="text-emerald-400 font-bold">${pCnt} Present</span> •
+                <span class="text-amber-400 font-bold">${lCnt} Late</span> •
+                <span class="text-rose-400 font-bold">${aCnt} Absent</span>
+                ${totalDays > 0 ? `<span class="text-sky-300 font-bold ml-1">(${attPct}%)</span>` : ''}
+              </p>
+            </div>
+            <div class="flex items-center gap-1 bg-slate-900 p-1 rounded-xl border border-slate-800">
+              <button type="button" data-att-view-mode="month" class="px-2.5 py-1 rounded-lg text-[10px] font-bold ${studentAttViewMode === 'month' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'}">This Month</button>
+              <button type="button" data-att-view-mode="all" class="px-2.5 py-1 rounded-lg text-[10px] font-bold ${studentAttViewMode === 'all' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'}">All Dates</button>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
+            ${dateChipsHtml}
+          </div>
+
+          <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-800/80">
+            <span class="text-[10px] text-slate-500">Tap any date chip above to toggle Present / Late / Absent</span>
+            <div class="flex items-center gap-1.5">
+              <input type="date" id="student-custom-att-date" value="${today}" class="bg-slate-900 border border-slate-700 text-[11px] font-semibold text-white px-2 py-1 rounded-lg" />
+              <button type="button" data-add-att-date="${escapeHtml(student.id)}" class="bg-sky-600/20 hover:bg-sky-600/30 text-sky-300 border border-sky-500/30 text-[11px] font-bold px-2.5 py-1 rounded-lg">+ Mark Date</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="space-y-2">
+          <div class="flex items-center justify-between">
+            <h4 class="text-xs font-bold text-slate-400 uppercase tracking-wider">${escapeHtml(appData.activeYear)} Fee Ledger (Tap any month)</h4>
+            <span class="text-[11px] text-slate-500">Blue ring = Active</span>
+          </div>
+          <div class="grid grid-cols-3 sm:grid-cols-4 gap-2">
+            ${monthTiles}
+          </div>
+        </div>
+      `;
+    }
+
+    function markStudentAttendance(studentId, dateStr, status, silent = false) {
+      const student = appData.students.find(s => s.id === studentId);
+      if (!student) return;
+      if (!student.attendance) student.attendance = {};
+      student.attendance[dateStr] = status;
+      const logText = `${student.name} marked ${status.toUpperCase()} (${dateStr})`;
+      addLog('attendance', logText);
+      saveData();
+      if (!silent) showToast(`${student.name} marked ${status} (${formatShortDate(dateStr)})`, status === 'absent' ? 'warn' : 'success');
+      renderAll();
+      cloudPost({ action: 'markAttendance', studentId, date: dateStr, status, logText }, true);
+    }
+
+    function quickPayCurrentMonth(studentId) {
+      const student = appData.students.find(s => s.id === studentId);
+      if (!student) return;
+      const ym = getActiveYM();
+      const amount = getExpectedFee(student);
+      const method = student.feeTier === 'free' ? 'Free Card' : 'Cash';
+      const receipt = `REC-${appData.activeYear.slice(-2)}${appData.activeMonth.toUpperCase()}-${Math.floor(1000 + Math.random() * 9000)}`;
+      if (!student.payments) student.payments = {};
+      const payment = { amount, method, date: getTodayISO(), receipt, notes: 'Quick Pay at gate' };
+      student.payments[ym] = payment;
+      const logText = `${student.name} paid LKR ${amount.toLocaleString()} (${ym}, ${method})`;
+      addLog('payment', logText);
+      saveData();
+      playTone('ok');
+      showToast(`Saved LKR ${amount.toLocaleString()} for ${student.name} (${ym})`, 'success');
+      renderAll();
+      cloudPost({ action: 'savePayment', studentId, ym, payment, logText }, true);
+    }
+
+    function openPaymentModal(studentId, ym) {
+      const student = appData.students.find(s => s.id === studentId);
+      if (!student) return;
+      const cls = getClassById(student.classId);
+      const existing = student.payments && student.payments[ym];
+
+      document.getElementById('modal-student-id-val').value = student.id;
+      document.getElementById('modal-ym-val').value = ym;
+      document.getElementById('modal-class-lbl').textContent = cls.name;
+      document.getElementById('modal-student-name').textContent = student.name;
+      document.getElementById('modal-student-id').textContent = `${student.id} • ${student.feeTier.toUpperCase()} CARD`;
+      document.getElementById('modal-ym-display').textContent = ym;
+
+      if (existing) {
+        document.getElementById('modal-pay-amount').value = existing.amount;
+        document.getElementById('modal-pay-method').value = existing.method || 'Cash';
+        document.getElementById('modal-pay-date').value = existing.date || getTodayISO();
+        document.getElementById('modal-receipt-ref').value = existing.receipt || `REC-${Math.floor(10000 + Math.random() * 90000)}`;
+        document.getElementById('modal-pay-notes').value = existing.notes || '';
+        document.getElementById('btn-unmark-payment').classList.remove('hidden');
+      } else {
+        document.getElementById('modal-pay-amount').value = getExpectedFee(student);
+        document.getElementById('modal-pay-method').value = student.feeTier === 'free' ? 'Free Card' : 'Cash';
+        document.getElementById('modal-pay-date').value = getTodayISO();
+        document.getElementById('modal-receipt-ref').value = `REC-${ym.replace('-', '').toUpperCase()}-${Math.floor(100 + Math.random() * 900)}`;
+        document.getElementById('modal-pay-notes').value = '';
+        document.getElementById('btn-unmark-payment').classList.add('hidden');
+      }
+
+      document.getElementById('payment-modal').classList.remove('hidden');
+      refreshIcons();
+    }
+
+    function closePaymentModal() {
+      document.getElementById('payment-modal').classList.add('hidden');
+    }
+
+    function renderAttendanceSheet() {
+      const dateInput = document.getElementById('attendance-date-input');
+      if (!dateInput.value) dateInput.value = getTodayISO();
+      const targetDate = dateInput.value;
+      const q = (document.getElementById('attendance-search-input').value || '').toLowerCase().trim();
+
+      const monthPrefix = getMonthPrefix(appData.activeYear, appData.activeMonth);
+      const datesInMonth = getClassDates(appData.activeClassId, monthPrefix);
+      const datesBar = document.getElementById('attendance-month-dates-bar');
+      if (datesInMonth.length === 0) {
+        datesBar.innerHTML = '<span class="text-[11px] text-slate-500">No dates recorded in this month yet — pick a date above to start marking.</span>';
+      } else {
+        datesBar.innerHTML = datesInMonth.map(dt => `
+          <button type="button" data-pick-att-date="${escapeHtml(dt)}" class="px-2.5 py-1.5 rounded-xl text-[11px] font-bold border transition-all ${
+            dt === targetDate
+              ? 'bg-sky-500 text-slate-950 border-sky-400'
+              : 'bg-slate-950 text-slate-300 border-slate-800 hover:border-slate-600'
+          }">${escapeHtml(formatShortDate(dt))}</button>
+        `).join('');
+      }
+
+      let list = getFilteredStudents();
+      if (q) {
+        list = list.filter(s => s.name.toLowerCase().includes(q) || s.id.toLowerCase().includes(q));
+      }
+
+      let present = 0, late = 0, absent = 0;
+      list.forEach(s => {
+        const st = s.attendance && s.attendance[targetDate];
+        if (st === 'present') present++;
+        else if (st === 'late') late++;
+        else absent++;
+      });
+
+      document.getElementById('att-summary-present').textContent = present;
+      document.getElementById('att-summary-late').textContent = late;
+      document.getElementById('att-summary-absent').textContent = absent;
+
+      const container = document.getElementById('attendance-list-container');
+      if (list.length === 0) {
+        container.innerHTML = '<p class="text-xs text-slate-500 text-center py-8">No students in this batch.</p>';
+        return;
+      }
+
+      const ym = getActiveYM();
+      container.innerHTML = list.map(s => {
+        const cls = getClassById(s.classId);
+        const st = (s.attendance && s.attendance[targetDate]) || '';
+        const paid = Boolean(s.payments && s.payments[ym]);
+        const monthStats = computeMonthAttendanceStats(s);
+        return `
+          <div class="p-3 bg-slate-950 border border-slate-800 rounded-xl flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
+            <div class="min-w-0">
+              <div class="flex flex-wrap items-center gap-1.5">
+                <button type="button" data-open-student-desk="${escapeHtml(s.id)}" class="font-bold text-xs text-white hover:text-indigo-300 underline decoration-slate-700 underline-offset-2 text-left">${escapeHtml(s.name)}</button>
+                <span class="text-[10px] font-bold px-1.5 py-0.5 rounded ${paid ? 'bg-emerald-500/15 text-emerald-300' : 'bg-rose-500/15 text-rose-300'}">${paid ? 'PAID' : 'UNPAID'}</span>
+                <span class="text-[10px] font-semibold text-slate-400">(${monthStats.present}P / ${monthStats.absent}A this mo)</span>
+              </div>
+              <p class="text-[11px] text-slate-400 truncate">${escapeHtml(s.id)} • ${escapeHtml(cls.name)}</p>
+            </div>
+            <div class="grid grid-cols-3 sm:flex items-center gap-1.5 shrink-0">
+              <button type="button" data-sheet-att="${escapeHtml(s.id)}" data-sheet-status="present" class="min-h-[38px] px-3 py-1.5 rounded-lg text-xs font-bold border transition-all ${
+                st === 'present' ? 'bg-emerald-500 text-slate-950 border-emerald-400' : 'bg-slate-900 text-slate-400 border-slate-700 hover:text-white'
+              }">Present</button>
+              <button type="button" data-sheet-att="${escapeHtml(s.id)}" data-sheet-status="late" class="min-h-[38px] px-3 py-1.5 rounded-lg text-xs font-bold border transition-all ${
+                st === 'late' ? 'bg-amber-500 text-slate-950 border-amber-400' : 'bg-slate-900 text-slate-400 border-slate-700 hover:text-white'
+              }">Late</button>
+              <button type="button" data-sheet-att="${escapeHtml(s.id)}" data-sheet-status="absent" class="min-h-[38px] px-3 py-1.5 rounded-lg text-xs font-bold border transition-all ${
+                st === 'absent' ? 'bg-rose-500 text-white border-rose-400' : 'bg-slate-900 text-slate-400 border-slate-700 hover:text-white'
+              }">Absent</button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function computeMonthAttendanceStats(student) {
+      const monthPrefix = getMonthPrefix(appData.activeYear, appData.activeMonth);
+      const classDates = getClassDates(student.classId, monthPrefix);
+      const ownDates = Object.keys(student.attendance || {}).filter(dt => dt.startsWith(monthPrefix));
+      const dates = [...new Set([...classDates, ...ownDates])];
+      let present = 0, late = 0, absent = 0;
+      dates.forEach(dt => {
+        const st = (student.attendance && student.attendance[dt]) || 'absent';
+        if (st === 'present') present++;
+        else if (st === 'late') late++;
+        else absent++;
+      });
+      const total = dates.length;
+      const pct = total > 0 ? Math.round(((present + late) / total) * 100) : 0;
+      return { present, late, absent, total, pct };
+    }
+
+    function renderDashboard() {
+      const list = getFilteredStudents();
+      const ym = getActiveYM();
+      const today = getTodayISO();
+
+      let totalCollected = 0, totalPending = 0, paidCount = 0, unpaidCount = 0, todayPresent = 0;
+      let cashSum = 0, cashCnt = 0, bankSum = 0, bankCnt = 0, onlineSum = 0, onlineCnt = 0;
+
+      list.forEach(s => {
+        const att = s.attendance && s.attendance[today];
+        if (att === 'present' || att === 'late') todayPresent++;
+
+        const pay = s.payments && s.payments[ym];
+        if (pay) {
+          paidCount++;
+          const amt = Number(pay.amount || 0);
+          totalCollected += amt;
+          if (pay.method === 'Bank Transfer') { bankSum += amt; bankCnt++; }
+          else if (pay.method === 'Online / Card') { onlineSum += amt; onlineCnt++; }
+          else if (pay.method === 'Cash') { cashSum += amt; cashCnt++; }
+        } else {
+          unpaidCount++;
+          totalPending += getExpectedFee(s);
+        }
+      });
+
+      const target = totalCollected + totalPending;
+      const rate = target > 0 ? Math.round((totalCollected / target) * 100) : (list.length > 0 && paidCount === list.length ? 100 : 0);
+
+      document.getElementById('dash-total-students').textContent = list.length;
+      document.getElementById('dash-active-class-lbl').textContent = appData.activeClassId === 'ALL' ? 'All Batches' : getClassById(appData.activeClassId).name;
+      document.getElementById('dash-collected-rev').textContent = `LKR ${totalCollected.toLocaleString()}`;
+      document.getElementById('dash-paid-count-lbl').textContent = `${paidCount} Paid`;
+      document.getElementById('dash-pending-rev').textContent = `LKR ${totalPending.toLocaleString()}`;
+      document.getElementById('dash-unpaid-count-lbl').textContent = `${unpaidCount} Unpaid`;
+      document.getElementById('dash-rate-percent').textContent = `${rate}%`;
+      document.getElementById('dash-today-att-lbl').textContent = `Today: ${todayPresent} present`;
+
+      document.getElementById('dash-bar-collected-lbl').textContent = `LKR ${totalCollected.toLocaleString()} Collected`;
+      document.getElementById('dash-bar-total-lbl').textContent = `Target: LKR ${target.toLocaleString()}`;
+      document.getElementById('dash-progress-fill').style.width = `${rate}%`;
+
+      document.getElementById('dash-method-cash').textContent = `LKR ${cashSum.toLocaleString()}`;
+      document.getElementById('dash-method-cash-cnt').textContent = `${cashCnt} tx`;
+      document.getElementById('dash-method-bank').textContent = `LKR ${bankSum.toLocaleString()}`;
+      document.getElementById('dash-method-bank-cnt').textContent = `${bankCnt} tx`;
+      document.getElementById('dash-method-online').textContent = `LKR ${onlineSum.toLocaleString()}`;
+      document.getElementById('dash-method-online-cnt').textContent = `${onlineCnt} tx`;
+
+      renderRevenueChart(list);
+      renderActivityLogs();
+    }
+
+    function renderRevenueChart(students) {
+      if (typeof Chart === 'undefined') return;
+      const ctx = document.getElementById('revenue-chart');
+      if (!ctx) return;
+
+      const monthlyTotals = MONTHS.map(m => {
+        const key = `${appData.activeYear}-${m}`;
+        return students.reduce((acc, s) => acc + (s.payments && s.payments[key] ? Number(s.payments[key].amount || 0) : 0), 0);
+      });
+
+      if (revenueChartInstance) {
+        revenueChartInstance.destroy();
+      }
+
+      revenueChartInstance = new Chart(ctx, {
+        type: 'bar',
+        data: {
+          labels: MONTHS,
+          datasets: [{
+            label: 'Collected (LKR)',
+            data: monthlyTotals,
+            backgroundColor: MONTHS.map(m => m === appData.activeMonth ? '#10b981' : '#6366f1'),
+            borderRadius: 6
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { display: false },
+            tooltip: {
+              callbacks: {
+                label: (item) => `LKR ${Number(item.raw || 0).toLocaleString()}`
+              }
+            }
+          },
+          scales: {
+            x: { ticks: { color: '#94a3b8', font: { size: 10 } }, grid: { display: false } },
+            y: { ticks: { color: '#94a3b8', font: { size: 10 } }, grid: { color: 'rgba(148,163,184,0.1)' } }
+          }
+        }
+      });
+    }
+
+    function renderActivityLogs() {
+      const filter = document.getElementById('log-filter-select').value;
+      const container = document.getElementById('activity-log-list');
+      let logs = appData.logs || [];
+      if (filter !== 'all') logs = logs.filter(l => l.type === filter);
+
+      if (logs.length === 0) {
+        container.innerHTML = '<p class="text-xs text-slate-500 text-center py-6">No recorded activity yet.</p>';
+        return;
+      }
+
+      container.innerHTML = logs.slice(0, 40).map(l => `
+        <div class="px-3 py-2 bg-slate-950 border border-slate-800/80 rounded-xl flex items-center justify-between gap-2 text-xs">
+          <div class="flex items-center gap-2 min-w-0">
+            <span class="w-2 h-2 rounded-full shrink-0 ${l.type === 'payment' ? 'bg-emerald-400' : 'bg-sky-400'}"></span>
+            <span class="text-slate-200 truncate">${escapeHtml(l.text)}</span>
+          </div>
+          <span class="text-[10px] text-slate-500 font-mono shrink-0">${escapeHtml(l.date)} ${escapeHtml(l.ts)}</span>
+        </div>
+      `).join('');
+    }
+
+    function generateUniqueStudentId(classId) {
+      const cls = getClassById(classId);
+      const yr = (cls.name.match(/20\d{2}/) || [appData.activeYear])[0];
+      let seq = appData.students.length + 1;
+      let candidate = '';
+      do {
+        candidate = `STU-${yr}-${String(seq).padStart(3, '0')}`;
+        seq++;
+      } while (appData.students.some(s => s.id.toLowerCase() === candidate.toLowerCase()));
+      return candidate;
+    }
+
+    function renderStudentDirectory() {
+      const tbody = document.getElementById('student-table-body');
+      const mobileCards = document.getElementById('student-roster-cards');
+      const q = (document.getElementById('directory-search-input').value || '').toLowerCase().trim();
+      let list = getFilteredStudents();
+
+      if (q) {
+        list = list.filter(s =>
+          s.name.toLowerCase().includes(q) ||
+          s.id.toLowerCase().includes(q) ||
+          (s.phone || '').includes(q)
+        );
+      }
+
+      document.getElementById('student-directory-count-lbl').textContent = `Showing ${list.length} student(s)`;
+
+      if (list.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="5" class="p-6 text-center text-slate-500">No students found.</td></tr>';
+        mobileCards.innerHTML = '<p class="text-xs text-slate-500 text-center py-6">No students found.</p>';
+        return;
+      }
+
+      const ym = getActiveYM();
+
+      mobileCards.innerHTML = list.map(s => {
+        const cls = getClassById(s.classId);
+        const pay = s.payments && s.payments[ym];
+        const ms = computeMonthAttendanceStats(s);
+        return `
+          <div class="p-3.5 bg-slate-950 border border-slate-800 rounded-2xl space-y-2.5">
+            <div class="flex items-start justify-between gap-2">
+              <div class="min-w-0">
+                <div class="font-bold text-sm text-white truncate">${escapeHtml(s.name)}</div>
+                <div class="text-[11px] text-slate-400">${escapeHtml(s.id)} • ${escapeHtml(s.phone)}</div>
+                <div class="text-[11px] text-indigo-300 font-semibold mt-0.5">${escapeHtml(cls.name)} (${escapeHtml(s.feeTier)})</div>
+              </div>
+              <span class="shrink-0 px-2 py-0.5 rounded-md text-[10px] font-bold border ${
+                pay ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' : 'bg-rose-500/15 text-rose-300 border-rose-500/30'
+              }">${pay ? `PAID` : 'UNPAID'}</span>
+            </div>
+            <div class="flex items-center justify-between text-[11px] text-slate-400 bg-slate-900 px-2.5 py-1.5 rounded-xl">
+              <span>Attendance (${escapeHtml(appData.activeMonth)}):</span>
+              <span class="font-bold text-slate-200">${ms.total > 0 ? `${ms.present}P • ${ms.late}L • ${ms.absent}A (${ms.pct}%)` : 'No dates yet'}</span>
+            </div>
+            <div class="grid grid-cols-4 gap-1.5">
+              <button type="button" data-open-student-desk="${escapeHtml(s.id)}" class="min-h-[36px] bg-indigo-600/20 text-indigo-300 border border-indigo-500/30 rounded-xl text-[11px] font-bold">Desk</button>
+              <button type="button" data-edit-student="${escapeHtml(s.id)}" class="min-h-[36px] bg-slate-800 text-slate-200 border border-slate-700 rounded-xl text-[11px] font-bold">Edit</button>
+              <button type="button" data-print-student="${escapeHtml(s.id)}" class="min-h-[36px] bg-amber-500/20 text-amber-300 border border-amber-500/30 rounded-xl text-[11px] font-bold">Pass</button>
+              <button type="button" data-delete-student="${escapeHtml(s.id)}" class="min-h-[36px] bg-rose-500/15 text-rose-400 border border-rose-500/30 rounded-xl text-[11px] flex items-center justify-center"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      tbody.innerHTML = list.map(s => {
+        const cls = getClassById(s.classId);
+        const pay = s.payments && s.payments[ym];
+        const ms = computeMonthAttendanceStats(s);
+        return `
+          <tr class="hover:bg-slate-800/40">
+            <td class="p-2.5">
+              <div class="font-bold text-white">${escapeHtml(s.name)}</div>
+              <div class="text-[10px] text-slate-400">${escapeHtml(s.id)} • ${escapeHtml(s.phone)}</div>
+            </td>
+            <td class="p-2.5">
+              <div class="text-indigo-300 font-semibold">${escapeHtml(cls.name)}</div>
+              <div class="text-[10px] text-slate-400 uppercase">${escapeHtml(s.feeTier)} card</div>
+            </td>
+            <td class="p-2.5">
+              <span class="px-2 py-0.5 rounded-md text-[10px] font-bold border ${
+                pay ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' : 'bg-rose-500/15 text-rose-300 border-rose-500/30'
+              }">${pay ? `PAID (${Number(pay.amount).toLocaleString()})` : 'UNPAID'}</span>
+            </td>
+            <td class="p-2.5 text-[11px] font-semibold">
+              ${ms.total > 0
+                ? `<span class="text-emerald-400">${ms.present}P</span> / <span class="text-rose-400">${ms.absent}A</span> <span class="text-slate-400">(${ms.pct}%)</span>`
+                : '<span class="text-slate-500">—</span>'}
+            </td>
+            <td class="p-2.5 text-right whitespace-nowrap space-x-1">
+              <button type="button" data-open-student-desk="${escapeHtml(s.id)}" class="bg-indigo-600/20 hover:bg-indigo-600/40 text-indigo-300 border border-indigo-500/30 px-2 py-1 rounded-lg text-[11px] font-bold">Desk</button>
+              <button type="button" data-edit-student="${escapeHtml(s.id)}" class="bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 px-2 py-1 rounded-lg text-[11px] font-bold">Edit</button>
+              <button type="button" data-print-student="${escapeHtml(s.id)}" class="bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/30 px-2 py-1 rounded-lg text-[11px] font-bold">Pass</button>
+              <button type="button" data-delete-student="${escapeHtml(s.id)}" class="bg-rose-500/15 hover:bg-rose-500/30 text-rose-400 border border-rose-500/30 px-2 py-1 rounded-lg text-[11px] inline-flex items-center align-middle"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function startEditStudent(studentId) {
+      const s = appData.students.find(x => x.id === studentId);
+      if (!s) return;
+      document.getElementById('edit-student-id').value = s.id;
+      document.getElementById('student-name-input').value = s.name;
+      document.getElementById('student-phone-input').value = s.phone;
+      document.getElementById('student-parent-input').value = s.parentPhone || '';
+      document.getElementById('student-class-input').value = s.classId;
+      document.getElementById('student-feetier-input').value = s.feeTier || 'full';
+      document.getElementById('student-form-title').innerHTML = '<i data-lucide="user-cog" class="w-4 h-4 text-amber-400"></i> Edit Student';
+      document.getElementById('btn-submit-student').innerHTML = '<i data-lucide="save" class="w-4 h-4"></i> Update Student';
+      document.getElementById('btn-cancel-edit-student').classList.remove('hidden');
+      refreshIcons();
+      document.getElementById('student-name-input').focus();
+    }
+
+    function resetStudentForm() {
+      document.getElementById('student-form').reset();
+      document.getElementById('edit-student-id').value = '';
+      document.getElementById('student-form-title').innerHTML = '<i data-lucide="user-plus" class="w-4 h-4 text-indigo-400"></i> Enroll New Student';
+      document.getElementById('btn-submit-student').innerHTML = '<i data-lucide="plus-circle" class="w-4 h-4"></i> Register &amp; Generate Pass';
+      document.getElementById('btn-cancel-edit-student').classList.add('hidden');
+      refreshIcons();
+    }
+
+    function renderPrintStudio(forceStudentId) {
+      const sel = document.getElementById('print-mode-student-select');
+      const grid = document.getElementById('square-cards-grid');
+      const list = getFilteredStudents();
+
+      const prevVal = forceStudentId || sel.value;
+      sel.innerHTML = '<option value="ALL">Batch Print: Active Folder</option>';
+      appData.students.forEach(s => {
+        const opt = document.createElement('option');
+        opt.value = s.id;
+        opt.textContent = `${s.name} (${s.id})`;
+        sel.appendChild(opt);
+      });
+
+      if (prevVal && (prevVal === 'ALL' || appData.students.some(s => s.id === prevVal))) {
+        sel.value = prevVal;
+      }
+
+      const printList = sel.value === 'ALL' ? list : appData.students.filter(s => s.id === sel.value);
+      if (printList.length === 0) {
+        grid.innerHTML = '<p class="text-xs text-slate-500 py-8">No students available to print in this batch.</p>';
+        return;
+      }
+
+      const brand = appData.brandName || 'TUITION CLASS PASS';
+      grid.innerHTML = printList.map(s => {
+        const cls = getClassById(s.classId);
+        return `
+          <div class="square-card bg-white text-slate-900 p-2.5 border-2 border-slate-900 rounded-xl flex flex-col justify-between shadow-md relative overflow-hidden">
+            <div class="border-b-2 border-slate-900 pb-1 flex items-center justify-between gap-1">
+              <div class="min-w-0">
+                <h4 class="font-black text-[10px] leading-none uppercase tracking-tight text-slate-900 truncate">${escapeHtml(brand)}</h4>
+                <p class="text-[8px] font-bold text-slate-600 leading-tight truncate mt-0.5">${escapeHtml(cls.name)}</p>
+              </div>
+              <span class="text-[8.5px] font-black bg-slate-900 text-white px-1.5 py-0.5 rounded shrink-0">${escapeHtml(s.id)}</span>
+            </div>
+
+            <div class="flex items-center justify-between gap-2 my-1 flex-1">
+              <div class="space-y-1 flex-1 min-w-0">
+                <div>
+                  <p class="text-[7px] font-bold text-slate-500 uppercase leading-none">Student</p>
+                  <h5 class="font-black text-[12px] text-slate-900 leading-tight break-words mt-0.5">${escapeHtml(s.name)}</h5>
+                </div>
+                <p class="text-[8.5px] font-bold text-slate-700 leading-none">${escapeHtml(s.phone)}</p>
+                <span class="inline-block text-[7.5px] font-black uppercase bg-slate-200 text-slate-900 px-1.5 py-0.5 rounded">${escapeHtml(appData.activeYear)} • ${escapeHtml(s.feeTier)}</span>
+              </div>
+
+              <div class="p-1.5 border-2 border-slate-900 bg-white rounded-lg shrink-0">
+                <div id="qr-target-${escapeHtml(s.id)}" class="qr-box-large w-[124px] h-[124px] flex items-center justify-center"></div>
+              </div>
+            </div>
+
+            <div class="border-t-2 border-slate-900 pt-1">
+              <div class="grid grid-cols-6 gap-0.5 text-center text-[6.5px] font-black">
+                ${MONTHS.map(m => `<div class="border border-slate-800 py-0.5 rounded">${m.toUpperCase()}</div>`).join('')}
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      setTimeout(() => {
+        printList.forEach(s => {
+          const el = document.getElementById(`qr-target-${s.id}`);
+          if (!el) return;
+          el.innerHTML = '';
+          const qrText = `STU:${s.id}`;
+          if (typeof QRCode !== 'undefined') {
+            new QRCode(el, {
+              text: qrText,
+              width: 124,
+              height: 124,
+              colorDark: '#000000',
+              colorLight: '#ffffff',
+              correctLevel: QRCode.CorrectLevel.M
+            });
+          } else {
+            el.innerHTML = `<span class="text-[9px] font-mono font-bold">${escapeHtml(s.id)}</span>`;
+          }
+        });
+      }, 60);
+    }
+
+    function renderRemindTab() {
+      const ym = getActiveYM();
+      const unpaid = getFilteredStudents().filter(s => !(s.payments && s.payments[ym]));
+      document.getElementById('remind-unpaid-count').textContent = unpaid.length;
+      const container = document.getElementById('remind-unpaid-list');
+
+      if (unpaid.length === 0) {
+        container.innerHTML = '<p class="text-xs text-emerald-400 text-center py-6 font-semibold">All students in this batch have paid for this month!</p>';
+        return;
+      }
+
+      container.innerHTML = unpaid.map(s => {
+        const cls = getClassById(s.classId);
+        const amt = getExpectedFee(s);
+        const msg = fillTemplate(appData.waReminderTemplate, {
+          name: s.name,
+          className: cls.name,
+          month: `${appData.activeMonth} ${appData.activeYear}`,
+          amount: amt
+        });
+        const targetPhone = s.parentPhone || s.phone;
+        return `
+          <div class="p-2.5 bg-slate-900 border border-slate-800 rounded-xl flex items-center justify-between gap-2 text-xs">
+            <div class="min-w-0">
+              <div class="font-bold text-white truncate">${escapeHtml(s.name)}</div>
+              <div class="text-[10px] text-slate-400 truncate">${escapeHtml(s.id)} • ${escapeHtml(targetPhone)} • Due: LKR ${amt.toLocaleString()}</div>
+            </div>
+            <a href="${buildWaUrl(targetPhone, msg)}" target="_blank" rel="noopener noreferrer" class="min-h-[36px] shrink-0 bg-emerald-600 hover:bg-emerald-500 text-white font-bold px-3 py-1.5 rounded-lg text-xs flex items-center gap-1.5">
+              <i data-lucide="message-circle" class="w-3.5 h-3.5"></i> Send
+            </a>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderClassFolders() {
+      const grid = document.getElementById('class-folders-grid');
+      if (appData.classes.length === 0) {
+        grid.innerHTML = '<p class="text-xs text-slate-500">No class batches created yet.</p>';
+        return;
+      }
+
+      grid.innerHTML = appData.classes.map(c => {
+        const cnt = appData.students.filter(s => s.classId === c.id).length;
+        return `
+          <div class="p-3.5 bg-slate-950 border border-slate-800 rounded-xl flex items-center justify-between gap-2">
+            <div class="min-w-0">
+              <h4 class="font-bold text-white text-xs truncate">${escapeHtml(c.name)}</h4>
+              <p class="text-[11px] text-slate-400">LKR ${Number(c.fee).toLocaleString()} / mo • ${cnt} student(s)</p>
+            </div>
+            <div class="flex items-center gap-1 shrink-0">
+              <button type="button" data-edit-class="${escapeHtml(c.id)}" class="p-2 text-slate-400 hover:text-indigo-400 text-xs" title="Edit batch"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></button>
+              <button type="button" data-delete-class="${escapeHtml(c.id)}" class="p-2 text-slate-400 hover:text-rose-400 text-xs" title="Delete batch"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function downloadFile(filename, content, mime) {
+      const blob = new Blob([content], { type: mime });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+
+    function copyTextToClipboard(text, okMsg) {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(() => showToast(okMsg, 'success')).catch(() => fallbackCopy(text, okMsg));
+      } else {
+        fallbackCopy(text, okMsg);
+      }
+    }
+
+    function fallbackCopy(text, okMsg) {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand('copy'); showToast(okMsg, 'success'); }
+      catch (e) { showToast('Copy failed', 'warn'); }
+      ta.remove();
+    }
+
+    function exportFeesCSV() {
+      const ym = getActiveYM();
+      const rows = [['StudentID', 'Name', 'Class', 'CardType', 'Phone', 'Month', 'Status', 'AmountPaid_LKR', 'Method', 'Date', 'Receipt', 'Notes']];
+      getFilteredStudents().forEach(s => {
+        const cls = getClassById(s.classId);
+        const pay = s.payments && s.payments[ym];
+        rows.push([
+          s.id, s.name, cls.name, s.feeTier, s.phone, ym,
+          pay ? 'PAID' : 'UNPAID',
+          pay ? pay.amount : 0,
+          pay ? pay.method : '',
+          pay ? pay.date : '',
+          pay ? pay.receipt : '',
+          pay ? (pay.notes || '') : ''
+        ]);
+      });
+      const csv = rows.map(r => r.map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(',')).join('\n');
+      downloadFile(`Tuition_Fees_${ym}.csv`, csv, 'text/csv;charset=utf-8;');
+      showToast(`Exported ${ym} fee ledger CSV`, 'success');
+    }
+
+    function exportAttendanceCSV() {
+      const d = document.getElementById('attendance-date-input').value || getTodayISO();
+      const rows = [['Date', 'StudentID', 'Name', 'Class', 'Status', 'FeeStatus_' + getActiveYM()]];
+      const ym = getActiveYM();
+      getFilteredStudents().forEach(s => {
+        const cls = getClassById(s.classId);
+        const st = (s.attendance && s.attendance[d]) || 'absent';
+        const paid = Boolean(s.payments && s.payments[ym]);
+        rows.push([d, s.id, s.name, cls.name, st.toUpperCase(), paid ? 'PAID' : 'UNPAID']);
+      });
+      const csv = rows.map(r => r.map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(',')).join('\n');
+      downloadFile(`Attendance_${d}.csv`, csv, 'text/csv;charset=utf-8;');
+      showToast(`Exported attendance CSV for ${d}`, 'success');
+    }
+
+    function exportRosterCSV() {
+      const rows = [['StudentID', 'Name', 'Class', 'CardType', 'Phone', 'ParentPhone', ...MONTHS.map(m => `${appData.activeYear}-${m}`)]];
+      getFilteredStudents().forEach(s => {
+        const cls = getClassById(s.classId);
+        rows.push([
+          s.id, s.name, cls.name, s.feeTier, s.phone, s.parentPhone || '',
+          ...MONTHS.map(m => {
+            const p = s.payments && s.payments[`${appData.activeYear}-${m}`];
+            return p ? `PAID (${p.amount})` : 'UNPAID';
+          })
+        ]);
+      });
+      const csv = rows.map(r => r.map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(',')).join('\n');
+      downloadFile(`Tuition_Roster_${appData.activeYear}.csv`, csv, 'text/csv;charset=utf-8;');
+      showToast(`Exported ${appData.activeYear} full roster CSV`, 'success');
+    }
+
+    function bindEvents() {
+      document.getElementById('main-nav').addEventListener('click', (e) => {
+        const btn = e.target.closest('.nav-tab-btn');
+        if (btn && btn.dataset.tab) switchTab(btn.dataset.tab);
+      });
+
+      document.getElementById('mobile-bottom-nav').addEventListener('click', (e) => {
+        const btn = e.target.closest('.mobile-nav-btn');
+        if (btn && btn.dataset.tab) {
+          switchTab(btn.dataset.tab);
+          return;
+        }
+        if (e.target.closest('#btn-mobile-more')) {
+          openMobileMoreSheet();
+        }
+      });
+
+      document.getElementById('btn-close-mobile-more').addEventListener('click', closeMobileMoreSheet);
+      document.getElementById('mobile-more-sheet').addEventListener('click', (e) => {
+        if (e.target.id === 'mobile-more-sheet') {
+          closeMobileMoreSheet();
+          return;
+        }
+        const btn = e.target.closest('[data-more-tab]');
+        if (btn) switchTab(btn.dataset.moreTab);
+      });
+
+      // Header cloud sync pills
+      const handleCloudPillClick = () => {
+        if (isCloudConfigured()) pullFromCloud(false);
+        else switchTab('tab-settings');
+      };
+      document.getElementById('btn-cloud-sync-desktop').addEventListener('click', handleCloudPillClick);
+      document.getElementById('btn-cloud-sync-status').addEventListener('click', handleCloudPillClick);
+
+      // Cloud config form
+      document.getElementById('cloud-config-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        cloudConfig.url = document.getElementById('cloud-url-input').value.trim();
+        cloudConfig.pin = document.getElementById('cloud-pin-input').value.trim() || '1234';
+        cloudConfig.autoSyncSec = Number(document.getElementById('cloud-interval-select').value || 0);
+        saveCloudConfig();
+        if (!isCloudConfigured()) {
+          setCloudStatusUI('local');
+          restartCloudPolling();
+          showToast('Disconnected from Google Sheets (Local Mode)', 'info');
+          return;
+        }
+        const ok = await pullFromCloud(false);
+        if (ok) {
+          cloudConfig.unlocked = true;
+          saveCloudConfig();
+          restartCloudPolling();
+        }
+      });
+
+      document.getElementById('btn-cloud-pull').addEventListener('click', () => pullFromCloud(false));
+      document.getElementById('btn-cloud-push').addEventListener('click', () => {
+        if (!isCloudConfigured()) {
+          showToast('Paste your Web App URL and click Save & Connect first.', 'warn');
+          return;
+        }
+        askConfirm('Push Local Data to Google Sheet', 'Overwrite the Google Sheet tabs with all data currently on this device?', () => {
+          cloudPost({
+            action: 'pushAll',
+            data: {
+              brandName: appData.brandName,
+              waReminderTemplate: appData.waReminderTemplate,
+              waReceiptTemplate: appData.waReceiptTemplate,
+              classes: appData.classes,
+              students: appData.students,
+              logs: appData.logs
+            }
+          }, false);
+        });
+      });
+
+      document.getElementById('btn-copy-apps-script').addEventListener('click', () => {
+        copyTextToClipboard(APPS_SCRIPT_CODE, 'Google Apps Script copied! Paste into Extensions → Apps Script.');
+      });
+
+      document.getElementById('btn-lock-device').addEventListener('click', () => {
+        cloudConfig.pin = '';
+        cloudConfig.unlocked = false;
+        saveCloudConfig();
+        if (cloudPollTimer) { clearInterval(cloudPollTimer); cloudPollTimer = null; }
+        document.getElementById('cloud-pin-input').value = '';
+        setCloudStatusUI('local');
+        showPinLockScreen();
+      });
+
+      document.getElementById('pin-lock-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const pinVal = document.getElementById('pin-lock-input').value.trim();
+        const errEl = document.getElementById('pin-lock-error');
+        const btn = document.getElementById('btn-pin-unlock');
+        if (!pinVal) return;
+
+        errEl.classList.add('hidden');
+        btn.disabled = true;
+        btn.textContent = 'Connecting...';
+
+        cloudConfig.url = cloudConfig.url || DEFAULT_CLOUD_URL;
+        cloudConfig.pin = pinVal;
+
+        const ok = await pullFromCloud(true);
+        btn.disabled = false;
+        btn.innerHTML = '<i data-lucide="unlock" class="w-4 h-4"></i> Unlock &amp; Connect';
+        refreshIcons();
+
+        if (ok) {
+          cloudConfig.unlocked = true;
+          saveCloudConfig();
+          document.getElementById('cloud-url-input').value = cloudConfig.url;
+          document.getElementById('cloud-pin-input').value = cloudConfig.pin;
+          hidePinLockScreen();
+          restartCloudPolling();
+          showToast('Device connected to Google Sheets!', 'success');
+        } else {
+          cloudConfig.pin = '';
+          errEl.textContent = 'Incorrect PIN or unable to reach Google Sheets. Check PIN and try again.';
+          errEl.classList.remove('hidden');
+          document.getElementById('pin-lock-input').select();
+        }
+      });
+
+      document.getElementById('btn-pin-offline').addEventListener('click', () => {
+        hidePinLockScreen();
+        showToast('Running in Local Offline mode', 'info');
+      });
+
+      document.getElementById('global-class-select').addEventListener('change', (e) => {
+        appData.activeClassId = e.target.value;
+        saveData();
+        renderAll();
+      });
+      document.getElementById('global-year-select').addEventListener('change', (e) => {
+        appData.activeYear = e.target.value;
+        saveData();
+        renderAll();
+      });
+      document.getElementById('global-month-select').addEventListener('change', (e) => {
+        appData.activeMonth = e.target.value;
+        saveData();
+        renderAll();
+      });
+
+      document.getElementById('btn-start-camera').addEventListener('click', startCameraScanner);
+      document.getElementById('btn-stop-camera').addEventListener('click', stopCameraScanner);
+      document.getElementById('camera-select').addEventListener('change', () => {
+        if (isScannerActive) {
+          stopCameraScanner();
+          setTimeout(startCameraScanner, 350);
+        }
+      });
+      document.getElementById('qr-file-input').addEventListener('change', (e) => {
+        if (!e.target.files || !e.target.files.length) return;
+        const file = e.target.files[0];
+        if (typeof Html5Qrcode === 'undefined') {
+          showToast('QR reader library unavailable.', 'error');
+          return;
+        }
+        const reader = new Html5Qrcode('qr-file-reader-hidden');
+        reader.scanFile(file, true)
+          .then(decoded => handleQrDecoded(decoded))
+          .catch(() => showToast('No clear QR code detected in that photo.', 'error'));
+        e.target.value = '';
+      });
+
+      document.getElementById('quick-search-input').addEventListener('input', renderQuickSearchResults);
+      document.getElementById('quick-search-results').addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-select-student]');
+        if (btn) {
+          selectedStudentId = btn.dataset.selectStudent;
+          renderAll();
+          if (window.innerWidth < 1024) {
+            document.getElementById('checkin-student-card').scrollIntoView({ behavior: 'smooth', block: 'start' });
+          }
+        }
+      });
+
+      document.getElementById('checkin-student-card').addEventListener('click', (e) => {
+        const attBtn = e.target.closest('[data-att-student]');
+        if (attBtn) {
+          markStudentAttendance(attBtn.dataset.attStudent, getTodayISO(), attBtn.dataset.attStatus);
+          return;
+        }
+        const cycleBtn = e.target.closest('[data-cycle-att-student]');
+        if (cycleBtn) {
+          markStudentAttendance(cycleBtn.dataset.cycleAttStudent, cycleBtn.dataset.cycleAttDate, cycleBtn.dataset.cycleAttNext);
+          return;
+        }
+        const modeBtn = e.target.closest('[data-att-view-mode]');
+        if (modeBtn) {
+          studentAttViewMode = modeBtn.dataset.attViewMode;
+          renderAll();
+          return;
+        }
+        const addDateBtn = e.target.closest('[data-add-att-date]');
+        if (addDateBtn) {
+          const dtInput = document.getElementById('student-custom-att-date');
+          const dt = (dtInput && dtInput.value) || getTodayISO();
+          markStudentAttendance(addDateBtn.dataset.addAttDate, dt, 'present');
+          return;
+        }
+        const qpBtn = e.target.closest('[data-quick-pay]');
+        if (qpBtn) {
+          quickPayCurrentMonth(qpBtn.dataset.quickPay);
+          return;
+        }
+        const payBtn = e.target.closest('[data-open-pay-modal]');
+        if (payBtn) {
+          openPaymentModal(payBtn.dataset.openPayModal, payBtn.dataset.payYm);
+          return;
+        }
+        const printBtn = e.target.closest('[data-print-student]');
+        if (printBtn) {
+          switchTab('tab-print');
+          renderPrintStudio(printBtn.dataset.printStudent);
+        }
+      });
+
+      document.getElementById('btn-close-payment-modal').addEventListener('click', closePaymentModal);
+      document.getElementById('btn-cancel-payment-modal').addEventListener('click', closePaymentModal);
+      document.getElementById('payment-modal-form').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const sid = document.getElementById('modal-student-id-val').value;
+        const ym = document.getElementById('modal-ym-val').value;
+        const student = appData.students.find(s => s.id === sid);
+        if (!student) return;
+        if (!student.payments) student.payments = {};
+
+        const amount = Number(document.getElementById('modal-pay-amount').value || 0);
+        const method = document.getElementById('modal-pay-method').value;
+        const date = document.getElementById('modal-pay-date').value || getTodayISO();
+        const receipt = document.getElementById('modal-receipt-ref').value;
+        const notes = document.getElementById('modal-pay-notes').value.trim();
+
+        const payment = { amount, method, date, receipt, notes };
+        student.payments[ym] = payment;
+        const logText = `${student.name} paid LKR ${amount.toLocaleString()} (${ym}, ${method})`;
+        addLog('payment', logText);
+        saveData();
+        closePaymentModal();
+        playTone('ok');
+        showToast(`Payment saved for ${student.name} (${ym})`, 'success');
+        renderAll();
+        cloudPost({ action: 'savePayment', studentId: sid, ym, payment, logText }, true);
+      });
+
+      document.getElementById('btn-unmark-payment').addEventListener('click', () => {
+        const sid = document.getElementById('modal-student-id-val').value;
+        const ym = document.getElementById('modal-ym-val').value;
+        const student = appData.students.find(s => s.id === sid);
+        if (!student || !student.payments) return;
+        delete student.payments[ym];
+        const logText = `${student.name} payment UNMARKED for ${ym}`;
+        addLog('payment', logText);
+        saveData();
+        closePaymentModal();
+        showToast(`Marked ${ym} as UNPAID for ${student.name}`, 'warn');
+        renderAll();
+        cloudPost({ action: 'deletePayment', studentId: sid, ym, logText }, true);
+      });
+
+      document.getElementById('attendance-date-input').addEventListener('change', renderAttendanceSheet);
+      document.getElementById('attendance-search-input').addEventListener('input', renderAttendanceSheet);
+      document.getElementById('attendance-month-dates-bar').addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-pick-att-date]');
+        if (btn) {
+          document.getElementById('attendance-date-input').value = btn.dataset.pickAttDate;
+          renderAttendanceSheet();
+        }
+      });
+      document.getElementById('attendance-list-container').addEventListener('click', (e) => {
+        const deskBtn = e.target.closest('[data-open-student-desk]');
+        if (deskBtn) {
+          selectedStudentId = deskBtn.dataset.openStudentDesk;
+          switchTab('tab-checkin');
+          return;
+        }
+        const btn = e.target.closest('[data-sheet-att]');
+        if (btn) {
+          const d = document.getElementById('attendance-date-input').value || getTodayISO();
+          markStudentAttendance(btn.dataset.sheetAtt, d, btn.dataset.sheetStatus);
+        }
+      });
+      document.getElementById('btn-mark-all-present').addEventListener('click', () => {
+        const d = document.getElementById('attendance-date-input').value || getTodayISO();
+        const list = getFilteredStudents();
+        list.forEach(s => {
+          if (!s.attendance) s.attendance = {};
+          s.attendance[d] = 'present';
+        });
+        const logText = `Marked all ${list.length} students Present (${d})`;
+        addLog('attendance', logText);
+        saveData();
+        showToast(`Marked ${list.length} students Present for ${d}`, 'success');
+        renderAll();
+        cloudPost({ action: 'markBatchAttendance', date: d, status: 'present', studentIds: list.map(s => s.id), logText }, true);
+      });
+      document.getElementById('btn-export-attendance-csv').addEventListener('click', exportAttendanceCSV);
+
+      document.getElementById('log-filter-select').addEventListener('change', renderActivityLogs);
+      document.getElementById('btn-clear-logs').addEventListener('click', () => {
+        askConfirm('Clear Activity Log', 'Clear all timestamped activity entries? Student payments and attendance records will NOT be deleted.', () => {
+          appData.logs = [];
+          saveData();
+          renderActivityLogs();
+          showToast('Activity log cleared', 'info');
+          cloudPost({ action: 'clearLogs' }, true);
+        });
+      });
+
+      document.getElementById('student-form').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const editId = document.getElementById('edit-student-id').value;
+        const name = document.getElementById('student-name-input').value.trim();
+        const phone = document.getElementById('student-phone-input').value.trim();
+        const parentPhone = document.getElementById('student-parent-input').value.trim() || phone;
+        const classId = document.getElementById('student-class-input').value;
+        const feeTier = document.getElementById('student-feetier-input').value;
+        if (!name || !phone || !classId) return;
+
+        if (editId) {
+          const s = appData.students.find(x => x.id === editId);
+          if (s) {
+            s.name = name; s.phone = phone; s.parentPhone = parentPhone; s.classId = classId; s.feeTier = feeTier;
+            saveData();
+            resetStudentForm();
+            showToast(`Updated ${name}`, 'success');
+            renderAll();
+            cloudPost({ action: 'upsertStudent', student: s }, true);
+          }
+        } else {
+          const id = generateUniqueStudentId(classId);
+          const newStu = { id, name, phone, parentPhone, classId, feeTier, payments: {}, attendance: {} };
+          appData.students.push(newStu);
+          saveData();
+          resetStudentForm();
+          showToast(`Enrolled ${name} (${id})`, 'success');
+          cloudPost({ action: 'upsertStudent', student: newStu }, true);
+          switchTab('tab-print');
+          renderPrintStudio(id);
+        }
+      });
+      document.getElementById('btn-cancel-edit-student').addEventListener('click', resetStudentForm);
+      document.getElementById('directory-search-input').addEventListener('input', renderStudentDirectory);
+
+      const handleRosterClick = (e) => {
+        const deskBtn = e.target.closest('[data-open-student-desk]');
+        if (deskBtn) {
+          selectedStudentId = deskBtn.dataset.openStudentDesk;
+          switchTab('tab-checkin');
+          return;
+        }
+        const editBtn = e.target.closest('[data-edit-student]');
+        if (editBtn) {
+          startEditStudent(editBtn.dataset.editStudent);
+          return;
+        }
+        const printBtn = e.target.closest('[data-print-student]');
+        if (printBtn) {
+          switchTab('tab-print');
+          renderPrintStudio(printBtn.dataset.printStudent);
+          return;
+        }
+        const delBtn = e.target.closest('[data-delete-student]');
+        if (delBtn) {
+          const sid = delBtn.dataset.deleteStudent;
+          const st = appData.students.find(x => x.id === sid);
+          askConfirm('Delete Student', `Delete ${st ? st.name : sid} and all their payment/attendance history?`, () => {
+            appData.students = appData.students.filter(x => x.id !== sid);
+            if (selectedStudentId === sid) selectedStudentId = null;
+            saveData();
+            showToast('Student deleted', 'warn');
+            renderAll();
+            cloudPost({ action: 'deleteStudent', studentId: sid }, true);
+          });
+        }
+      };
+      document.getElementById('student-table-body').addEventListener('click', handleRosterClick);
+      document.getElementById('student-roster-cards').addEventListener('click', handleRosterClick);
+
+      document.getElementById('csv-import-input').addEventListener('change', (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        const targetClassId = document.getElementById('student-class-input').value || (appData.classes[0] && appData.classes[0].id);
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          const lines = String(ev.target.result || '').split(/\r?\n/).filter(l => l.trim());
+          let added = 0;
+          lines.forEach((line, idx) => {
+            const cols = line.split(',').map(c => c.replace(/^"|"$/g, '').trim());
+            if (idx === 0 && cols[0].toLowerCase().includes('name')) return;
+            const [name, phone, parentPhone, tierRaw] = cols;
+            if (!name || !phone) return;
+            const tier = ['full', 'half', 'free'].includes((tierRaw || '').toLowerCase()) ? tierRaw.toLowerCase() : 'full';
+            const newStu = {
+              id: generateUniqueStudentId(targetClassId),
+              name, phone, parentPhone: parentPhone || phone,
+              classId: targetClassId, feeTier: tier,
+              payments: {}, attendance: {}
+            };
+            appData.students.push(newStu);
+            added++;
+          });
+          saveData();
+          renderAll();
+          showToast(`Imported ${added} student(s) from CSV`, added > 0 ? 'success' : 'warn');
+          if (added > 0 && isCloudConfigured()) {
+            cloudPost({
+              action: 'pushAll',
+              data: {
+                brandName: appData.brandName,
+                waReminderTemplate: appData.waReminderTemplate,
+                waReceiptTemplate: appData.waReceiptTemplate,
+                classes: appData.classes,
+                students: appData.students,
+                logs: appData.logs
+              }
+            }, true);
+          }
+        };
+        reader.readAsText(file);
+        e.target.value = '';
+      });
+
+      document.getElementById('print-brand-input').addEventListener('input', (e) => {
+        appData.brandName = e.target.value.trim() || 'Tuition Pass Pro';
+        document.getElementById('header-brand-name').textContent = appData.brandName;
+        saveData();
+        renderPrintStudio();
+        scheduleSettingsSync();
+      });
+      document.getElementById('print-mode-student-select').addEventListener('change', () => renderPrintStudio());
+      document.getElementById('btn-print-now').addEventListener('click', () => window.print());
+
+      document.getElementById('wa-reminder-template').addEventListener('input', (e) => {
+        appData.waReminderTemplate = e.target.value;
+        saveData();
+        renderRemindTab();
+        scheduleSettingsSync();
+      });
+      document.getElementById('wa-receipt-template').addEventListener('input', (e) => {
+        appData.waReceiptTemplate = e.target.value;
+        saveData();
+        scheduleSettingsSync();
+      });
+      document.querySelectorAll('.wa-preset-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const p = WA_PRESETS[btn.dataset.preset];
+          if (!p) return;
+          appData.waReminderTemplate = p.reminder;
+          appData.waReceiptTemplate = p.receipt;
+          document.getElementById('wa-reminder-template').value = p.reminder;
+          document.getElementById('wa-receipt-template').value = p.receipt;
+          saveData();
+          renderRemindTab();
+          scheduleSettingsSync();
+          showToast(`Loaded ${btn.dataset.preset === 'si' ? 'Sinhala' : 'English'} WhatsApp templates`, 'info');
+        });
+      });
+
+      document.getElementById('class-form').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const editId = document.getElementById('edit-class-id').value;
+        const name = document.getElementById('class-name-input').value.trim();
+        const fee = Number(document.getElementById('class-fee-input').value || 0);
+        if (!name) return;
+
+        let savedCls = null;
+        if (editId) {
+          const c = appData.classes.find(x => x.id === editId);
+          if (c) { c.name = name; c.fee = fee; savedCls = c; }
+          showToast(`Updated batch "${name}"`, 'success');
+        } else {
+          savedCls = { id: 'cls_' + Date.now(), name, fee };
+          appData.classes.push(savedCls);
+          showToast(`Created batch "${name}"`, 'success');
+        }
+        document.getElementById('class-form').reset();
+        document.getElementById('edit-class-id').value = '';
+        document.getElementById('class-form-title').innerHTML = '<i data-lucide="folder-plus" class="w-4 h-4 text-indigo-400"></i> Create Class Batch';
+        document.getElementById('btn-cancel-edit-class').classList.add('hidden');
+        saveData();
+        populateGlobalControls();
+        renderAll();
+        if (savedCls) cloudPost({ action: 'upsertClass', cls: savedCls }, true);
+      });
+      document.getElementById('btn-cancel-edit-class').addEventListener('click', () => {
+        document.getElementById('class-form').reset();
+        document.getElementById('edit-class-id').value = '';
+        document.getElementById('class-form-title').innerHTML = '<i data-lucide="folder-plus" class="w-4 h-4 text-indigo-400"></i> Create Class Batch';
+        document.getElementById('btn-cancel-edit-class').classList.add('hidden');
+        refreshIcons();
+      });
+
+      document.getElementById('class-folders-grid').addEventListener('click', (e) => {
+        const editBtn = e.target.closest('[data-edit-class]');
+        if (editBtn) {
+          const c = appData.classes.find(x => x.id === editBtn.dataset.editClass);
+          if (!c) return;
+          document.getElementById('edit-class-id').value = c.id;
+          document.getElementById('class-name-input').value = c.name;
+          document.getElementById('class-fee-input').value = c.fee;
+          document.getElementById('class-form-title').innerHTML = '<i data-lucide="pencil" class="w-4 h-4 text-amber-400"></i> Edit Class Batch';
+          document.getElementById('btn-cancel-edit-class').classList.remove('hidden');
+          refreshIcons();
+          return;
+        }
+        const delBtn = e.target.closest('[data-delete-class]');
+        if (delBtn) {
+          const cid = delBtn.dataset.deleteClass;
+          const c = appData.classes.find(x => x.id === cid);
+          askConfirm('Delete Class Batch', `Remove "${c ? c.name : ''}"? Existing students will remain in your roster.`, () => {
+            appData.classes = appData.classes.filter(x => x.id !== cid);
+            if (appData.activeClassId === cid) appData.activeClassId = 'ALL';
+            saveData();
+            populateGlobalControls();
+            renderAll();
+            showToast('Class batch removed', 'warn');
+            cloudPost({ action: 'deleteClass', classId: cid }, true);
+          });
+        }
+      });
+
+      document.getElementById('btn-download-json').addEventListener('click', () => {
+        downloadFile(`Tuition_Backup_${getTodayISO()}.json`, JSON.stringify(appData, null, 2), 'application/json');
+        showToast('Backup JSON downloaded', 'success');
+      });
+      document.getElementById('restore-json-input').addEventListener('change', (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          try {
+            const parsed = JSON.parse(ev.target.result);
+            if (parsed && Array.isArray(parsed.classes) && Array.isArray(parsed.students)) {
+              appData = Object.assign(makeDefaultData(), parsed);
+              saveData();
+              populateGlobalControls();
+              renderAll();
+              showToast('Backup restored successfully', 'success');
+            } else {
+              showToast('Invalid JSON backup structure', 'error');
+            }
+          } catch (err) {
+            showToast('Could not parse JSON file', 'error');
+          }
+        };
+        reader.readAsText(file);
+        e.target.value = '';
+      });
+      document.getElementById('btn-copy-json').addEventListener('click', () => {
+        copyTextToClipboard(JSON.stringify(appData, null, 2), 'Backup JSON copied to clipboard');
+      });
+      document.getElementById('btn-export-fees-csv').addEventListener('click', exportFeesCSV);
+      document.getElementById('btn-export-roster-csv').addEventListener('click', exportRosterCSV);
+      document.getElementById('btn-load-demo').addEventListener('click', () => {
+        askConfirm('Reset Demo Data', 'Replace current data with sample Chemistry class students?', () => {
+          appData = makeDefaultData();
+          selectedStudentId = appData.students[0].id;
+          saveData();
+          populateGlobalControls();
+          renderAll();
+          showToast('Demo data restored', 'info');
+        });
+      });
+
+      document.getElementById('btn-confirm-cancel').addEventListener('click', closeConfirmModal);
+      document.getElementById('btn-confirm-ok').addEventListener('click', () => {
+        if (typeof pendingConfirmAction === 'function') pendingConfirmAction();
+        closeConfirmModal();
+      });
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      loadData();
+      loadCloudConfig();
+      populateGlobalControls();
+      bindEvents();
+      document.getElementById('attendance-date-input').value = getTodayISO();
+      if (appData.students.length > 0) {
+        selectedStudentId = appData.students[0].id;
+      }
+      renderAll();
+      refreshIcons();
+      if (isCloudConfigured() && cloudConfig.unlocked) {
+        pullFromCloud(true).then(() => restartCloudPolling());
+      } else {
+        showPinLockScreen();
+      }
+    });
+  </script>
+</body>
+</html>
