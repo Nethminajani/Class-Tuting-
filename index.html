@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>Tuition Pass Pro v3.3 — Google Sheets Live Attendance & Fee Manager</title>
+  <title>Tuition Pass Pro v3.4 — Google Sheets Live Attendance & Fee Manager</title>
 
   <!-- Tailwind CSS -->
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
@@ -132,7 +132,7 @@
           <div class="min-w-0">
             <h1 class="font-extrabold text-sm sm:text-base text-white leading-tight flex items-center gap-1.5 truncate">
               <span id="header-brand-name" class="truncate">Tuition Pass Pro</span>
-              <span class="bg-emerald-500/15 text-emerald-400 text-[10px] px-1.5 py-0.5 rounded-md border border-emerald-500/30 font-bold shrink-0">v3.3</span>
+              <span class="bg-emerald-500/15 text-emerald-400 text-[10px] px-1.5 py-0.5 rounded-md border border-emerald-500/30 font-bold shrink-0">v3.4</span>
             </h1>
             <p class="text-[11px] text-slate-400 truncate">Google Sheets Live Sync</p>
           </div>
@@ -940,7 +940,7 @@
     const DEFAULT_CLOUD_URL = 'https://script.google.com/macros/s/AKfycbyE6HGgAhwUF1uhQhUrz5Mp3EwS5PU-8RuZVuy0klze57ivusXzkNrlTH2TnAU9l1Jbsg/exec';
     const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
-    const APPS_SCRIPT_CODE = `// Tuition Pass Pro v3.3 — Google Sheets Live Database Backend
+    const APPS_SCRIPT_CODE = `// Tuition Pass Pro v3.4 — Google Sheets Live Database Backend
 // Paste into Extensions > Apps Script inside your Google Sheet, then Deploy > New deployment > Web app (Anyone).
 const SECRET_PIN = '1234'; // Change this PIN and enter the same PIN in the web app
 
@@ -2523,6 +2523,7 @@ function doPost(e) {
       grid.innerHTML = printList.map(s => {
         const cls = getClassById(s.classId);
         return `
+          <div class="flex flex-col items-center gap-2">
           <div class="square-card bg-white text-slate-900 p-2.5 border-2 border-slate-900 rounded-xl flex flex-col justify-between shadow-md relative overflow-hidden">
             <div class="border-b-2 border-slate-900 pb-1 flex items-center justify-between gap-1">
               <div class="min-w-0">
@@ -2553,6 +2554,15 @@ function doPost(e) {
               </div>
             </div>
           </div>
+          <div class="no-print flex items-center gap-2 w-full max-w-[332px]">
+            <button type="button" data-download-pass-png="${escapeHtml(s.id)}" class="flex-1 min-h-[38px] bg-indigo-600 hover:bg-indigo-500 text-white font-bold px-3 py-1.5 rounded-xl text-xs flex items-center justify-center gap-1.5 shadow transition-all">
+              <i data-lucide="download" class="w-3.5 h-3.5"></i> Save PNG
+            </button>
+            <button type="button" data-share-pass-png="${escapeHtml(s.id)}" class="flex-1 min-h-[38px] bg-emerald-600 hover:bg-emerald-500 text-white font-bold px-3 py-1.5 rounded-xl text-xs flex items-center justify-center gap-1.5 shadow transition-all">
+              <i data-lucide="share-2" class="w-3.5 h-3.5"></i> Share PNG
+            </button>
+          </div>
+          </div>
         `;
       }).join('');
 
@@ -2575,7 +2585,221 @@ function doPost(e) {
             el.innerHTML = `<span class="text-[9px] font-mono font-bold">${escapeHtml(s.id)}</span>`;
           }
         });
+        refreshIcons();
       }, 60);
+    }
+
+    /* HIGH-RES 1000x1000 PNG GENERATOR FOR SQUARE PASS */
+    function drawRoundedRect(ctx, x, y, w, h, r) {
+      ctx.beginPath();
+      ctx.moveTo(x + r, y);
+      ctx.lineTo(x + w - r, y);
+      ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+      ctx.lineTo(x + w, y + h - r);
+      ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+      ctx.lineTo(x + r, y + h);
+      ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+      ctx.lineTo(x, y + r);
+      ctx.quadraticCurveTo(x, y, x + r, y);
+      ctx.closePath();
+    }
+
+    function wrapCanvasText(ctx, text, x, y, maxWidth, lineHeight, maxLines) {
+      const words = String(text || '').split(/\s+/);
+      let line = '';
+      let lineCount = 0;
+      for (let i = 0; i < words.length; i++) {
+        const test = line ? line + ' ' + words[i] : words[i];
+        if (ctx.measureText(test).width > maxWidth && line) {
+          ctx.fillText(line, x, y);
+          line = words[i];
+          y += lineHeight;
+          lineCount++;
+          if (lineCount >= maxLines - 1) break;
+        } else {
+          line = test;
+        }
+      }
+      if (line) ctx.fillText(line, x, y);
+      return y + lineHeight;
+    }
+
+    function generatePassPngBlob(studentId) {
+      return new Promise((resolve, reject) => {
+        const s = appData.students.find(x => x.id === studentId);
+        if (!s) return reject(new Error('Student not found'));
+        const cls = getClassById(s.classId);
+        const brand = (appData.brandName || 'TUITION CLASS PASS').toUpperCase();
+
+        const qrContainer = document.getElementById(`qr-target-${s.id}`);
+        const qrCanvas = qrContainer ? qrContainer.querySelector('canvas') : null;
+        const qrImg = qrContainer ? qrContainer.querySelector('img') : null;
+        const qrSource = qrCanvas || qrImg;
+
+        const size = 1000;
+        const canvas = document.createElement('canvas');
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext('2d');
+
+        // White background + crisp outer border
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, size, size);
+        drawRoundedRect(ctx, 20, 20, size - 40, size - 40, 32);
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 10;
+        ctx.stroke();
+
+        // Top Header
+        ctx.fillStyle = '#0f172a';
+        ctx.font = '900 34px Inter, system-ui, sans-serif';
+        ctx.fillText(brand.slice(0, 26), 54, 92);
+
+        ctx.fillStyle = '#475569';
+        ctx.font = '700 24px Inter, system-ui, sans-serif';
+        ctx.fillText(cls.name.slice(0, 34), 54, 130);
+
+        // Student ID Pill
+        ctx.font = '900 24px Inter, system-ui, sans-serif';
+        const idW = Math.max(195, ctx.measureText(s.id).width + 36);
+        drawRoundedRect(ctx, size - 54 - idW, 60, idW, 54, 14);
+        ctx.fillStyle = '#0f172a';
+        ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        ctx.textAlign = 'center';
+        ctx.fillText(s.id, size - 54 - idW / 2, 96);
+        ctx.textAlign = 'left';
+
+        // Header divider
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 6;
+        ctx.beginPath();
+        ctx.moveTo(50, 160);
+        ctx.lineTo(size - 50, 160);
+        ctx.stroke();
+
+        // Middle Left: Student Details
+        ctx.fillStyle = '#64748b';
+        ctx.font = '800 22px Inter, system-ui, sans-serif';
+        ctx.fillText('STUDENT', 54, 240);
+
+        ctx.fillStyle = '#0f172a';
+        ctx.font = '900 42px Inter, system-ui, sans-serif';
+        const afterNameY = wrapCanvasText(ctx, s.name, 54, 295, 420, 50, 3);
+
+        ctx.fillStyle = '#334155';
+        ctx.font = '700 28px Inter, system-ui, sans-serif';
+        ctx.fillText(s.phone || '', 54, afterNameY + 18);
+
+        const tierText = `${appData.activeYear} • ${String(s.feeTier || 'full').toUpperCase()} CARD`;
+        ctx.font = '800 22px Inter, system-ui, sans-serif';
+        const tierW = ctx.measureText(tierText).width + 32;
+        drawRoundedRect(ctx, 54, afterNameY + 46, tierW, 44, 10);
+        ctx.fillStyle = '#e2e8f0';
+        ctx.fill();
+        ctx.fillStyle = '#0f172a';
+        ctx.fillText(tierText, 70, afterNameY + 76);
+
+        // Middle Right: Extra-Large Sharp QR Code
+        const qrBoxSize = 440;
+        const qrBoxX = size - 54 - qrBoxSize;
+        const qrBoxY = 200;
+        drawRoundedRect(ctx, qrBoxX, qrBoxY, qrBoxSize, qrBoxSize, 24);
+        ctx.fillStyle = '#ffffff';
+        ctx.fill();
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 8;
+        ctx.stroke();
+
+        if (qrSource) {
+          ctx.imageSmoothingEnabled = false;
+          ctx.drawImage(qrSource, qrBoxX + 26, qrBoxY + 26, qrBoxSize - 52, qrBoxSize - 52);
+          ctx.imageSmoothingEnabled = true;
+        }
+
+        // Bottom Divider
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 6;
+        ctx.beginPath();
+        ctx.moveTo(50, 690);
+        ctx.lineTo(size - 50, 690);
+        ctx.stroke();
+
+        // 12-Month Physical Stamp Grid (6 x 2)
+        const gridX = 54;
+        const gridY = 720;
+        const cols = 6;
+        const gap = 14;
+        const cellW = (size - 108 - gap * (cols - 1)) / cols;
+        const cellH = 98;
+
+        MONTHS.forEach((m, idx) => {
+          const r = Math.floor(idx / cols);
+          const c = idx % cols;
+          const x = gridX + c * (cellW + gap);
+          const y = gridY + r * (cellH + gap);
+          drawRoundedRect(ctx, x, y, cellW, cellH, 12);
+          ctx.strokeStyle = '#1e293b';
+          ctx.lineWidth = 4;
+          ctx.stroke();
+          ctx.fillStyle = '#0f172a';
+          ctx.font = '900 26px Inter, system-ui, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText(m.toUpperCase(), x + cellW / 2, y + 36);
+        });
+        ctx.textAlign = 'left';
+
+        canvas.toBlob((blob) => {
+          if (blob) resolve({ blob, filename: `${s.id}_${s.name.replace(/[^a-z0-9]+/gi, '_')}_Pass.png`, student: s });
+          else reject(new Error('PNG export failed'));
+        }, 'image/png');
+      });
+    }
+
+    async function handleDownloadPassPng(studentId) {
+      try {
+        const { blob, filename } = await generatePassPngBlob(studentId);
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        showToast(`Saved ${filename}`, 'success');
+      } catch (err) {
+        showToast('Could not generate PNG pass', 'error');
+      }
+    }
+
+    async function handleSharePassPng(studentId) {
+      try {
+        const { blob, filename, student } = await generatePassPngBlob(studentId);
+        const file = new File([blob], filename, { type: 'image/png' });
+        if (navigator.canShare && navigator.canShare({ files: [file] })) {
+          await navigator.share({
+            title: `${student.name} — Tuition Pass`,
+            text: `Tuition Class QR Pass for ${student.name} (${student.id})`,
+            files: [file]
+          });
+          showToast('Pass shared!', 'success');
+        } else {
+          // Desktop / unsupported browser fallback: download PNG directly
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = filename;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          setTimeout(() => URL.revokeObjectURL(url), 1000);
+          showToast('PNG downloaded — attach it in WhatsApp!', 'info');
+        }
+      } catch (err) {
+        if (err && err.name === 'AbortError') return;
+        showToast('Could not share PNG — try Save PNG instead', 'warn');
+      }
     }
 
     function renderRemindTab() {
@@ -3157,6 +3381,17 @@ function doPost(e) {
       });
       document.getElementById('print-mode-student-select').addEventListener('change', () => renderPrintStudio());
       document.getElementById('btn-print-now').addEventListener('click', () => window.print());
+      document.getElementById('square-cards-grid').addEventListener('click', (e) => {
+        const dlBtn = e.target.closest('[data-download-pass-png]');
+        if (dlBtn) {
+          handleDownloadPassPng(dlBtn.dataset.downloadPassPng);
+          return;
+        }
+        const shBtn = e.target.closest('[data-share-pass-png]');
+        if (shBtn) {
+          handleSharePassPng(shBtn.dataset.sharePassPng);
+        }
+      });
 
       document.getElementById('wa-reminder-template').addEventListener('input', (e) => {
         appData.waReminderTemplate = e.target.value;
