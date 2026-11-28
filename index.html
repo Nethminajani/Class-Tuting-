@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>Tuition Pass Pro v3.4 — Google Sheets Live Attendance & Fee Manager</title>
+  <title>Tuition Pass Pro v3.5 — Google Sheets Live Attendance & Fee Manager</title>
 
   <!-- Tailwind CSS -->
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
@@ -33,13 +33,15 @@
     ::-webkit-scrollbar-thumb { background: #334155; border-radius: 9999px; }
     ::-webkit-scrollbar-thumb:hover { background: #475569; }
 
-    /* Large-QR Square Pass Card (88mm x 88mm for crisp, fast scanning) */
-    .square-card {
-      width: 88mm;
-      height: 88mm;
+    /* Debit Card Size Pass (ISO ID-1: 85.6mm x 54mm) */
+    .debit-card-pass {
+      width: 85.6mm;
+      height: 54mm;
       box-sizing: border-box;
       break-inside: avoid;
       page-break-inside: avoid;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
     }
 
     .qr-box-large img,
@@ -81,10 +83,12 @@
         justify-content: flex-start !important;
         gap: 6mm !important;
       }
-      .square-card {
+      .debit-card-pass {
         break-inside: avoid !important;
         page-break-inside: avoid !important;
         box-shadow: none !important;
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
       }
       .no-print { display: none !important; }
     }
@@ -132,7 +136,7 @@
           <div class="min-w-0">
             <h1 class="font-extrabold text-sm sm:text-base text-white leading-tight flex items-center gap-1.5 truncate">
               <span id="header-brand-name" class="truncate">Tuition Pass Pro</span>
-              <span class="bg-emerald-500/15 text-emerald-400 text-[10px] px-1.5 py-0.5 rounded-md border border-emerald-500/30 font-bold shrink-0">v3.4</span>
+              <span class="bg-emerald-500/15 text-emerald-400 text-[10px] px-1.5 py-0.5 rounded-md border border-emerald-500/30 font-bold shrink-0">v3.5</span>
             </h1>
             <p class="text-[11px] text-slate-400 truncate">Google Sheets Live Sync</p>
           </div>
@@ -336,12 +340,16 @@
         <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-b border-slate-800 pb-4">
           <div>
             <h2 class="font-bold text-white text-base flex items-center gap-2">
-              <i data-lucide="clipboard-check" class="w-4 h-4 text-sky-400"></i> Daily Attendance Sheet
+              <i data-lucide="clipboard-check" class="w-4 h-4 text-sky-400"></i> Attendance Marking
             </h2>
-            <p class="text-xs text-slate-400">Pick any class day (e.g. 4 days/week) to mark or review Present &amp; Absent dates</p>
+            <p class="text-xs text-slate-400">Smooth 1-tap Daily Sheet or 4-Day Weekly Grid (tap P / L / A to cycle)</p>
           </div>
 
           <div class="flex flex-wrap items-center gap-2">
+            <div class="flex items-center gap-1 bg-slate-950 p-1 rounded-xl border border-slate-800">
+              <button type="button" data-att-tab-mode="week4" class="att-mode-btn px-3 py-1.5 rounded-lg text-xs font-bold bg-indigo-600 text-white">4-Day Grid</button>
+              <button type="button" data-att-tab-mode="daily" class="att-mode-btn px-3 py-1.5 rounded-lg text-xs font-bold text-slate-400 hover:text-white">Daily View</button>
+            </div>
             <input type="date" id="attendance-date-input" class="min-h-[40px] bg-slate-950 border border-slate-700 text-xs font-bold text-white px-3 py-2 rounded-xl focus:outline-none focus:ring-2 focus:ring-sky-500" />
             <button type="button" id="btn-mark-all-present" class="min-h-[40px] bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 border border-emerald-500/30 font-bold px-3 py-2 rounded-xl text-xs transition-all flex items-center gap-1.5">
               <i data-lucide="check-check" class="w-3.5 h-3.5"></i> Mark All Present
@@ -380,7 +388,8 @@
           <i data-lucide="search" class="w-3.5 h-3.5 absolute left-3 top-3 text-slate-500"></i>
         </div>
 
-        <div id="attendance-list-container" class="space-y-2.5"></div>
+        <div id="attendance-week4-container" class="space-y-2.5"></div>
+        <div id="attendance-list-container" class="hidden space-y-2.5"></div>
       </div>
     </section>
 
@@ -602,9 +611,9 @@
         <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-b border-slate-800 pb-4 no-print">
           <div>
             <h2 class="font-bold text-white text-sm flex items-center gap-2">
-              <i data-lucide="printer" class="w-4 h-4 text-amber-400"></i> Square Pass Print Studio (Large-QR 88mm × 88mm)
+              <i data-lucide="credit-card" class="w-4 h-4 text-amber-400"></i> Debit-Card Pass Studio (85.6mm × 54mm)
             </h2>
-            <p class="text-[11px] text-slate-400">Extra-large, low-density QR code for fast scanning at the class door</p>
+            <p class="text-[11px] text-slate-400">Sleek wallet-sized debit card pass with large scannable QR, Save PNG &amp; WhatsApp Share</p>
           </div>
           <div class="flex flex-wrap items-center gap-2">
             <input type="text" id="print-brand-input" placeholder="Institute / Class Title" class="min-h-[40px] bg-slate-950 border border-slate-700 text-xs font-semibold text-white px-3 py-2 rounded-xl flex-1 sm:flex-none sm:w-44 focus:outline-none focus:ring-2 focus:ring-amber-500" />
@@ -922,6 +931,42 @@
     </div>
   </div>
 
+  <!-- MODAL: NEW STUDENT REGISTERED — SHARE PASS TO WHATSAPP -->
+  <div id="enrolled-pass-modal" class="fixed inset-0 bg-slate-950/85 backdrop-blur-sm z-50 flex items-center justify-center p-3 sm:p-4 hidden no-print">
+    <div class="bg-slate-900 border border-slate-700 rounded-3xl max-w-md w-full max-h-[92vh] overflow-y-auto p-4 sm:p-5 space-y-4 shadow-2xl relative animate-pop">
+      <button type="button" id="btn-close-enrolled-modal" class="absolute top-4 right-4 text-slate-400 hover:text-white p-1">
+        <i data-lucide="x" class="w-4 h-4"></i>
+      </button>
+
+      <div class="text-center space-y-1">
+        <div class="mx-auto w-11 h-11 rounded-2xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 flex items-center justify-center">
+          <i data-lucide="check-circle-2" class="w-6 h-6"></i>
+        </div>
+        <h3 class="font-extrabold text-white text-base">Student Registered!</h3>
+        <p class="text-xs text-slate-400" id="enrolled-modal-subtitle">Send their debit-card QR pass directly to WhatsApp.</p>
+      </div>
+
+      <div id="enrolled-pass-preview-wrap" class="flex justify-center overflow-x-auto py-1"></div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+        <button type="button" id="btn-enrolled-share-png" class="min-h-[44px] bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold px-4 py-2.5 rounded-xl text-xs shadow-lg shadow-emerald-600/20 flex items-center justify-center gap-1.5">
+          <i data-lucide="share-2" class="w-4 h-4"></i> Share Pass PNG
+        </button>
+        <a id="btn-enrolled-wa-direct" href="#" target="_blank" rel="noopener noreferrer" class="min-h-[44px] bg-sky-600 hover:bg-sky-500 text-white font-extrabold px-4 py-2.5 rounded-xl text-xs shadow-lg shadow-sky-600/20 flex items-center justify-center gap-1.5">
+          <i data-lucide="message-circle" class="w-4 h-4"></i> WhatsApp Student
+        </a>
+      </div>
+      <div class="grid grid-cols-2 gap-2">
+        <button type="button" id="btn-enrolled-save-png" class="min-h-[40px] bg-indigo-600/20 hover:bg-indigo-600/30 border border-indigo-500/30 text-indigo-300 font-bold px-3 py-2 rounded-xl text-xs flex items-center justify-center gap-1.5">
+          <i data-lucide="download" class="w-3.5 h-3.5"></i> Save PNG
+        </button>
+        <button type="button" id="btn-enrolled-open-print" class="min-h-[40px] bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-bold px-3 py-2 rounded-xl text-xs flex items-center justify-center gap-1.5">
+          <i data-lucide="printer" class="w-3.5 h-3.5"></i> Print Studio
+        </button>
+      </div>
+    </div>
+  </div>
+
   <!-- MODAL: IN-PAGE CONFIRMATION -->
   <div id="confirm-modal" class="fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden no-print">
     <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-sm w-full p-5 space-y-4 shadow-2xl animate-pop">
@@ -940,7 +985,7 @@
     const DEFAULT_CLOUD_URL = 'https://script.google.com/macros/s/AKfycbyE6HGgAhwUF1uhQhUrz5Mp3EwS5PU-8RuZVuy0klze57ivusXzkNrlTH2TnAU9l1Jbsg/exec';
     const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
-    const APPS_SCRIPT_CODE = `// Tuition Pass Pro v3.4 — Google Sheets Live Database Backend
+    const APPS_SCRIPT_CODE = `// Tuition Pass Pro v3.5 — Google Sheets Live Database Backend
 // Paste into Extensions > Apps Script inside your Google Sheet, then Deploy > New deployment > Web app (Anyone).
 const SECRET_PIN = '1234'; // Change this PIN and enter the same PIN in the web app
 
@@ -1286,6 +1331,8 @@ function doPost(e) {
     let revenueChartInstance = null;
     let pendingConfirmAction = null;
     let studentAttViewMode = 'month';
+    let attendanceTabMode = 'week4';
+    let enrolledModalStudentId = null;
     let settingsDebounceTimer = null;
 
     function escapeHtml(str) {
@@ -2157,11 +2204,30 @@ function doPost(e) {
       document.getElementById('payment-modal').classList.add('hidden');
     }
 
+    function getFourClassDays(targetDate) {
+      const monthPrefix = getMonthPrefix(appData.activeYear, appData.activeMonth);
+      let dates = getClassDates(appData.activeClassId, monthPrefix);
+      if (targetDate && !dates.includes(targetDate)) {
+        dates = [targetDate, ...dates];
+      }
+      if (dates.length === 0) {
+        dates = [getTodayISO(), getDateOffsetISO(-2), getDateOffsetISO(-4), getDateOffsetISO(-6)];
+      }
+      return [...new Set(dates)].sort().slice(-4);
+    }
+
     function renderAttendanceSheet() {
       const dateInput = document.getElementById('attendance-date-input');
       if (!dateInput.value) dateInput.value = getTodayISO();
       const targetDate = dateInput.value;
       const q = (document.getElementById('attendance-search-input').value || '').toLowerCase().trim();
+
+      document.querySelectorAll('.att-mode-btn').forEach(b => {
+        const active = b.dataset.attTabMode === attendanceTabMode;
+        b.className = active
+          ? 'att-mode-btn px-3 py-1.5 rounded-lg text-xs font-bold bg-indigo-600 text-white'
+          : 'att-mode-btn px-3 py-1.5 rounded-lg text-xs font-bold text-slate-400 hover:text-white';
+      });
 
       const monthPrefix = getMonthPrefix(appData.activeYear, appData.activeMonth);
       const datesInMonth = getClassDates(appData.activeClassId, monthPrefix);
@@ -2195,14 +2261,73 @@ function doPost(e) {
       document.getElementById('att-summary-late').textContent = late;
       document.getElementById('att-summary-absent').textContent = absent;
 
-      const container = document.getElementById('attendance-list-container');
-      if (list.length === 0) {
-        container.innerHTML = '<p class="text-xs text-slate-500 text-center py-8">No students in this batch.</p>';
+      const week4El = document.getElementById('attendance-week4-container');
+      const dailyEl = document.getElementById('attendance-list-container');
+      const ym = getActiveYM();
+
+      if (attendanceTabMode === 'week4') {
+        week4El.classList.remove('hidden');
+        dailyEl.classList.add('hidden');
+        if (list.length === 0) {
+          week4El.innerHTML = '<p class="text-xs text-slate-500 text-center py-8">No students in this batch.</p>';
+          return;
+        }
+        const fourDays = getFourClassDays(targetDate);
+        week4El.innerHTML = `
+          <div class="text-[11px] text-slate-400 flex flex-wrap items-center justify-between gap-2 px-1">
+            <span>Showing <strong class="text-white">${fourDays.length} class days</strong> — tap any day pill to cycle <span class="text-emerald-400 font-bold">P</span> → <span class="text-amber-400 font-bold">L</span> → <span class="text-rose-400 font-bold">A</span></span>
+            <span class="text-slate-500">Pick another date above to include it</span>
+          </div>
+          ${list.map(s => {
+            const cls = getClassById(s.classId);
+            const paid = Boolean(s.payments && s.payments[ym]);
+            const dayPills = fourDays.map(dt => {
+              const st = (s.attendance && s.attendance[dt]) || 'absent';
+              const nextSt = st === 'present' ? 'late' : st === 'late' ? 'absent' : 'present';
+              const pillCls = st === 'present'
+                ? 'bg-emerald-500/20 border-emerald-500/60 text-emerald-300'
+                : st === 'late'
+                  ? 'bg-amber-500/20 border-amber-500/60 text-amber-300'
+                  : 'bg-rose-500/15 border-rose-500/40 text-rose-300';
+              const shortLbl = st === 'present' ? 'P' : st === 'late' ? 'L' : 'A';
+              const parts = dt.split('-');
+              const dayNum = parts.length === 3 ? `${MONTHS[Number(parts[1]) - 1] || ''} ${parts[2]}` : dt;
+              return `
+                <button type="button" data-w4-student="${escapeHtml(s.id)}" data-w4-date="${escapeHtml(dt)}" data-w4-next="${nextSt}" class="min-h-[48px] px-2 py-1.5 rounded-xl border transition-all active:scale-95 flex flex-col items-center justify-center ${pillCls}">
+                  <span class="text-[10px] font-bold opacity-85 leading-none">${escapeHtml(dayNum)}</span>
+                  <span class="text-xs font-black mt-1 leading-none">${shortLbl}</span>
+                </button>
+              `;
+            }).join('');
+
+            return `
+              <div class="p-3 bg-slate-950 border border-slate-800 rounded-2xl flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
+                <div class="min-w-0">
+                  <div class="flex flex-wrap items-center gap-1.5">
+                    <button type="button" data-open-student-desk="${escapeHtml(s.id)}" class="font-bold text-xs text-white hover:text-indigo-300 underline decoration-slate-700 underline-offset-2 text-left">${escapeHtml(s.name)}</button>
+                    <span class="text-[10px] font-bold px-1.5 py-0.5 rounded ${paid ? 'bg-emerald-500/15 text-emerald-300' : 'bg-rose-500/15 text-rose-300'}">${paid ? 'PAID' : 'UNPAID'}</span>
+                  </div>
+                  <p class="text-[10px] text-slate-400 truncate">${escapeHtml(s.id)} • ${escapeHtml(cls.name)}</p>
+                </div>
+                <div class="grid grid-cols-4 gap-1.5 sm:w-[300px] shrink-0">
+                  ${dayPills}
+                </div>
+              </div>
+            `;
+          }).join('')}
+        `;
         return;
       }
 
-      const ym = getActiveYM();
-      container.innerHTML = list.map(s => {
+      week4El.classList.add('hidden');
+      dailyEl.classList.remove('hidden');
+
+      if (list.length === 0) {
+        dailyEl.innerHTML = '<p class="text-xs text-slate-500 text-center py-8">No students in this batch.</p>';
+        return;
+      }
+
+      dailyEl.innerHTML = list.map(s => {
         const cls = getClassById(s.classId);
         const st = (s.attendance && s.attendance[targetDate]) || '';
         const paid = Boolean(s.payments && s.payments[ym]);
@@ -2495,6 +2620,75 @@ function doPost(e) {
       refreshIcons();
     }
 
+    function buildDebitCardHtml(s, qrTargetId) {
+      const cls = getClassById(s.classId);
+      const brand = appData.brandName || 'TUITION PASS PRO';
+      const tierLbl = String(s.feeTier || 'full').toUpperCase();
+      return `
+        <div class="debit-card-pass bg-white text-slate-900 rounded-[12px] border border-slate-300 shadow-xl overflow-hidden flex flex-col justify-between relative">
+          <!-- Sleek Debit-Card Top Gradient Strip -->
+          <div class="bg-gradient-to-r from-slate-900 via-indigo-950 to-indigo-800 text-white px-3 py-1.5 flex items-center justify-between gap-2">
+            <div class="min-w-0">
+              <div class="font-black text-[9.5px] tracking-wider uppercase leading-none truncate">${escapeHtml(brand)}</div>
+              <div class="text-[7.5px] text-indigo-200 font-semibold leading-tight truncate mt-0.5">${escapeHtml(cls.name)}</div>
+            </div>
+            <span class="text-[7.5px] font-black tracking-widest uppercase bg-white/15 border border-white/25 px-1.5 py-0.5 rounded shrink-0">${escapeHtml(appData.activeYear)} PASS</span>
+          </div>
+
+          <!-- Card Body: Left Details + Right Large Crisp QR -->
+          <div class="flex-1 px-3 py-1.5 flex items-center justify-between gap-2 bg-gradient-to-br from-white via-slate-50 to-indigo-50/40">
+            <div class="flex flex-col justify-between h-full flex-1 min-w-0 py-0.5">
+              <div>
+                <div class="text-[6.5px] font-extrabold text-indigo-600 uppercase tracking-wider">Card Holder</div>
+                <div class="font-black text-[12px] text-slate-900 leading-tight break-words mt-0.5">${escapeHtml(s.name)}</div>
+                <div class="text-[8px] font-bold text-slate-600 mt-0.5">${escapeHtml(s.phone)}</div>
+              </div>
+
+              <div class="space-y-1">
+                <div class="flex items-center gap-1.5">
+                  <span class="font-mono font-black text-[8.5px] tracking-wider text-slate-900">${escapeHtml(s.id)}</span>
+                  <span class="text-[6.5px] font-black uppercase bg-indigo-100 text-indigo-800 px-1.5 py-0.5 rounded">${escapeHtml(tierLbl)}</span>
+                </div>
+                <div class="grid grid-cols-6 gap-0.5 text-center text-[5.5px] font-black text-slate-700">
+                  ${MONTHS.map(m => `<div class="border border-slate-400/80 bg-white rounded-[2px] py-[1px]">${m.toUpperCase()}</div>`).join('')}
+                </div>
+              </div>
+            </div>
+
+            <!-- Crisp White Framed Large QR -->
+            <div class="p-1 bg-white border-2 border-slate-900 rounded-lg shadow-sm shrink-0">
+              <div id="${escapeHtml(qrTargetId)}" class="qr-box-large w-[114px] h-[114px] flex items-center justify-center"></div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderQrIntoElement(elId, studentId) {
+      const el = document.getElementById(elId);
+      if (!el) return;
+      el.innerHTML = '';
+      const qrText = `STU:${studentId}`;
+      if (typeof QRCode !== 'undefined') {
+        new QRCode(el, {
+          text: qrText,
+          width: 114,
+          height: 114,
+          colorDark: '#000000',
+          colorLight: '#ffffff',
+          correctLevel: QRCode.CorrectLevel.M
+        });
+      } else {
+        el.innerHTML = `<span class="text-[9px] font-mono font-bold">${escapeHtml(studentId)}</span>`;
+      }
+    }
+
+    function getPassWaUrl(s) {
+      const cls = getClassById(s.classId);
+      const msg = `Welcome to ${appData.brandName || 'Tuition Pass Pro'}! Here is your official Class QR Pass.\nStudent: ${s.name}\nID: ${s.id}\nBatch: ${cls.name}\nPlease keep this QR pass on your phone or printed when coming to class.`;
+      return buildWaUrl(s.phone || s.parentPhone, msg);
+    }
+
     function renderPrintStudio(forceStudentId) {
       const sel = document.getElementById('print-mode-student-select');
       const grid = document.getElementById('square-cards-grid');
@@ -2519,77 +2713,49 @@ function doPost(e) {
         return;
       }
 
-      const brand = appData.brandName || 'TUITION CLASS PASS';
-      grid.innerHTML = printList.map(s => {
-        const cls = getClassById(s.classId);
-        return `
-          <div class="flex flex-col items-center gap-2">
-          <div class="square-card bg-white text-slate-900 p-2.5 border-2 border-slate-900 rounded-xl flex flex-col justify-between shadow-md relative overflow-hidden">
-            <div class="border-b-2 border-slate-900 pb-1 flex items-center justify-between gap-1">
-              <div class="min-w-0">
-                <h4 class="font-black text-[10px] leading-none uppercase tracking-tight text-slate-900 truncate">${escapeHtml(brand)}</h4>
-                <p class="text-[8px] font-bold text-slate-600 leading-tight truncate mt-0.5">${escapeHtml(cls.name)}</p>
-              </div>
-              <span class="text-[8.5px] font-black bg-slate-900 text-white px-1.5 py-0.5 rounded shrink-0">${escapeHtml(s.id)}</span>
-            </div>
-
-            <div class="flex items-center justify-between gap-2 my-1 flex-1">
-              <div class="space-y-1 flex-1 min-w-0">
-                <div>
-                  <p class="text-[7px] font-bold text-slate-500 uppercase leading-none">Student</p>
-                  <h5 class="font-black text-[12px] text-slate-900 leading-tight break-words mt-0.5">${escapeHtml(s.name)}</h5>
-                </div>
-                <p class="text-[8.5px] font-bold text-slate-700 leading-none">${escapeHtml(s.phone)}</p>
-                <span class="inline-block text-[7.5px] font-black uppercase bg-slate-200 text-slate-900 px-1.5 py-0.5 rounded">${escapeHtml(appData.activeYear)} • ${escapeHtml(s.feeTier)}</span>
-              </div>
-
-              <div class="p-1.5 border-2 border-slate-900 bg-white rounded-lg shrink-0">
-                <div id="qr-target-${escapeHtml(s.id)}" class="qr-box-large w-[124px] h-[124px] flex items-center justify-center"></div>
-              </div>
-            </div>
-
-            <div class="border-t-2 border-slate-900 pt-1">
-              <div class="grid grid-cols-6 gap-0.5 text-center text-[6.5px] font-black">
-                ${MONTHS.map(m => `<div class="border border-slate-800 py-0.5 rounded">${m.toUpperCase()}</div>`).join('')}
-              </div>
-            </div>
-          </div>
-          <div class="no-print flex items-center gap-2 w-full max-w-[332px]">
-            <button type="button" data-download-pass-png="${escapeHtml(s.id)}" class="flex-1 min-h-[38px] bg-indigo-600 hover:bg-indigo-500 text-white font-bold px-3 py-1.5 rounded-xl text-xs flex items-center justify-center gap-1.5 shadow transition-all">
+      grid.innerHTML = printList.map(s => `
+        <div class="flex flex-col items-center gap-2">
+          ${buildDebitCardHtml(s, `qr-target-${s.id}`)}
+          <div class="no-print grid grid-cols-3 gap-1.5 w-full max-w-[324px]">
+            <button type="button" data-download-pass-png="${escapeHtml(s.id)}" class="min-h-[36px] bg-indigo-600 hover:bg-indigo-500 text-white font-bold px-2 py-1.5 rounded-xl text-[11px] flex items-center justify-center gap-1 shadow transition-all">
               <i data-lucide="download" class="w-3.5 h-3.5"></i> Save PNG
             </button>
-            <button type="button" data-share-pass-png="${escapeHtml(s.id)}" class="flex-1 min-h-[38px] bg-emerald-600 hover:bg-emerald-500 text-white font-bold px-3 py-1.5 rounded-xl text-xs flex items-center justify-center gap-1.5 shadow transition-all">
+            <button type="button" data-share-pass-png="${escapeHtml(s.id)}" class="min-h-[36px] bg-emerald-600 hover:bg-emerald-500 text-white font-bold px-2 py-1.5 rounded-xl text-[11px] flex items-center justify-center gap-1 shadow transition-all">
               <i data-lucide="share-2" class="w-3.5 h-3.5"></i> Share PNG
             </button>
+            <a href="${getPassWaUrl(s)}" target="_blank" rel="noopener noreferrer" data-wa-pass-link="${escapeHtml(s.id)}" class="min-h-[36px] bg-sky-600 hover:bg-sky-500 text-white font-bold px-2 py-1.5 rounded-xl text-[11px] flex items-center justify-center gap-1 shadow transition-all">
+              <i data-lucide="message-circle" class="w-3.5 h-3.5"></i> WhatsApp
+            </a>
           </div>
-          </div>
-        `;
-      }).join('');
+        </div>
+      `).join('');
 
       setTimeout(() => {
-        printList.forEach(s => {
-          const el = document.getElementById(`qr-target-${s.id}`);
-          if (!el) return;
-          el.innerHTML = '';
-          const qrText = `STU:${s.id}`;
-          if (typeof QRCode !== 'undefined') {
-            new QRCode(el, {
-              text: qrText,
-              width: 124,
-              height: 124,
-              colorDark: '#000000',
-              colorLight: '#ffffff',
-              correctLevel: QRCode.CorrectLevel.M
-            });
-          } else {
-            el.innerHTML = `<span class="text-[9px] font-mono font-bold">${escapeHtml(s.id)}</span>`;
-          }
-        });
+        printList.forEach(s => renderQrIntoElement(`qr-target-${s.id}`, s.id));
         refreshIcons();
       }, 60);
     }
 
-    /* HIGH-RES 1000x1000 PNG GENERATOR FOR SQUARE PASS */
+    function openEnrolledPassModal(studentId) {
+      const s = appData.students.find(x => x.id === studentId);
+      if (!s) return;
+      enrolledModalStudentId = s.id;
+      document.getElementById('enrolled-modal-subtitle').textContent = `${s.name} (${s.id}) — Share their debit-card QR pass directly to WhatsApp (${s.phone}).`;
+      document.getElementById('enrolled-pass-preview-wrap').innerHTML = buildDebitCardHtml(s, `qr-modal-target-${s.id}`);
+      document.getElementById('btn-enrolled-wa-direct').href = getPassWaUrl(s);
+      document.getElementById('enrolled-pass-modal').classList.remove('hidden');
+      setTimeout(() => {
+        renderQrIntoElement(`qr-modal-target-${s.id}`, s.id);
+        refreshIcons();
+      }, 50);
+    }
+
+    function closeEnrolledPassModal() {
+      document.getElementById('enrolled-pass-modal').classList.add('hidden');
+      enrolledModalStudentId = null;
+    }
+
+    /* HIGH-RES 1284x810 DEBIT-CARD PNG GENERATOR (EXACT 85.6mm x 54mm RATIO) */
     function drawRoundedRect(ctx, x, y, w, h, r) {
       ctx.beginPath();
       ctx.moveTo(x + r, y);
@@ -2624,87 +2790,127 @@ function doPost(e) {
       return y + lineHeight;
     }
 
-    function generatePassPngBlob(studentId) {
+    function generatePassPngBlob(studentId, qrElOverride = null) {
       return new Promise((resolve, reject) => {
         const s = appData.students.find(x => x.id === studentId);
         if (!s) return reject(new Error('Student not found'));
         const cls = getClassById(s.classId);
-        const brand = (appData.brandName || 'TUITION CLASS PASS').toUpperCase();
+        const brand = (appData.brandName || 'TUITION PASS PRO').toUpperCase();
 
-        const qrContainer = document.getElementById(`qr-target-${s.id}`);
+        const qrContainer = document.getElementById(qrElOverride || `qr-target-${s.id}`) || document.getElementById(`qr-modal-target-${s.id}`);
         const qrCanvas = qrContainer ? qrContainer.querySelector('canvas') : null;
         const qrImg = qrContainer ? qrContainer.querySelector('img') : null;
         const qrSource = qrCanvas || qrImg;
 
-        const size = 1000;
+        const W = 1284, H = 810;
         const canvas = document.createElement('canvas');
-        canvas.width = size;
-        canvas.height = size;
+        canvas.width = W;
+        canvas.height = H;
         const ctx = canvas.getContext('2d');
 
-        // White background + crisp outer border
+        // Card base with rounded clip
+        ctx.save();
+        drawRoundedRect(ctx, 12, 12, W - 24, H - 24, 40);
+        ctx.clip();
+
+        // Soft light gradient body
+        const bgGrad = ctx.createLinearGradient(0, 0, W, H);
+        bgGrad.addColorStop(0, '#ffffff');
+        bgGrad.addColorStop(0.6, '#f8fafc');
+        bgGrad.addColorStop(1, '#eef2ff');
+        ctx.fillStyle = bgGrad;
+        ctx.fillRect(0, 0, W, H);
+
+        // Sleek dark navy/indigo debit-card top header band
+        const topH = 164;
+        const hdrGrad = ctx.createLinearGradient(0, 0, W, 0);
+        hdrGrad.addColorStop(0, '#0f172a');
+        hdrGrad.addColorStop(0.55, '#1e1b4b');
+        hdrGrad.addColorStop(1, '#3730a3');
+        ctx.fillStyle = hdrGrad;
+        ctx.fillRect(0, 0, W, topH);
+
+        // Brand & Class Title
         ctx.fillStyle = '#ffffff';
-        ctx.fillRect(0, 0, size, size);
-        drawRoundedRect(ctx, 20, 20, size - 40, size - 40, 32);
-        ctx.strokeStyle = '#0f172a';
-        ctx.lineWidth = 10;
-        ctx.stroke();
+        ctx.font = '900 40px Inter, system-ui, sans-serif';
+        ctx.fillText(brand.slice(0, 28), 54, 78);
 
-        // Top Header
-        ctx.fillStyle = '#0f172a';
-        ctx.font = '900 34px Inter, system-ui, sans-serif';
-        ctx.fillText(brand.slice(0, 26), 54, 92);
+        ctx.fillStyle = '#c7d2fe';
+        ctx.font = '700 28px Inter, system-ui, sans-serif';
+        ctx.fillText(cls.name.slice(0, 38), 54, 126);
 
-        ctx.fillStyle = '#475569';
-        ctx.font = '700 24px Inter, system-ui, sans-serif';
-        ctx.fillText(cls.name.slice(0, 34), 54, 130);
-
-        // Student ID Pill
+        // Year Pass Pill
+        const passLbl = `${appData.activeYear} PASS`;
         ctx.font = '900 24px Inter, system-ui, sans-serif';
-        const idW = Math.max(195, ctx.measureText(s.id).width + 36);
-        drawRoundedRect(ctx, size - 54 - idW, 60, idW, 54, 14);
-        ctx.fillStyle = '#0f172a';
+        const pillW = ctx.measureText(passLbl).width + 44;
+        drawRoundedRect(ctx, W - 54 - pillW, 52, pillW, 56, 14);
+        ctx.fillStyle = 'rgba(255,255,255,0.16)';
         ctx.fill();
+        ctx.strokeStyle = 'rgba(255,255,255,0.35)';
+        ctx.lineWidth = 3;
+        ctx.stroke();
         ctx.fillStyle = '#ffffff';
         ctx.textAlign = 'center';
-        ctx.fillText(s.id, size - 54 - idW / 2, 96);
+        ctx.fillText(passLbl, W - 54 - pillW / 2, 89);
         ctx.textAlign = 'left';
 
-        // Header divider
-        ctx.strokeStyle = '#0f172a';
-        ctx.lineWidth = 6;
-        ctx.beginPath();
-        ctx.moveTo(50, 160);
-        ctx.lineTo(size - 50, 160);
-        ctx.stroke();
-
-        // Middle Left: Student Details
-        ctx.fillStyle = '#64748b';
+        // Left Details Column
+        ctx.fillStyle = '#4f46e5';
         ctx.font = '800 22px Inter, system-ui, sans-serif';
-        ctx.fillText('STUDENT', 54, 240);
+        ctx.fillText('CARD HOLDER', 54, 232);
 
         ctx.fillStyle = '#0f172a';
-        ctx.font = '900 42px Inter, system-ui, sans-serif';
-        const afterNameY = wrapCanvasText(ctx, s.name, 54, 295, 420, 50, 3);
+        ctx.font = '900 48px Inter, system-ui, sans-serif';
+        const afterNameY = wrapCanvasText(ctx, s.name, 54, 290, 620, 56, 2);
 
-        ctx.fillStyle = '#334155';
-        ctx.font = '700 28px Inter, system-ui, sans-serif';
-        ctx.fillText(s.phone || '', 54, afterNameY + 18);
+        ctx.fillStyle = '#475569';
+        ctx.font = '700 30px Inter, system-ui, sans-serif';
+        ctx.fillText(s.phone || '', 54, afterNameY + 12);
 
-        const tierText = `${appData.activeYear} • ${String(s.feeTier || 'full').toUpperCase()} CARD`;
-        ctx.font = '800 22px Inter, system-ui, sans-serif';
-        const tierW = ctx.measureText(tierText).width + 32;
-        drawRoundedRect(ctx, 54, afterNameY + 46, tierW, 44, 10);
-        ctx.fillStyle = '#e2e8f0';
+        // Student ID (Debit-Card Number Style) + Tier Badge
+        const idY = 505;
+        ctx.fillStyle = '#0f172a';
+        ctx.font = '900 34px monospace';
+        ctx.fillText(s.id, 54, idY);
+
+        const tierLbl = `${String(s.feeTier || 'full').toUpperCase()} CARD`;
+        ctx.font = '900 22px Inter, system-ui, sans-serif';
+        const idWidth = ctx.measureText(s.id).width;
+        const tierW = ctx.measureText(tierLbl).width + 32;
+        const badgeX = Math.min(54 + idWidth + 55, 490);
+        drawRoundedRect(ctx, badgeX, idY - 30, tierW, 40, 10);
+        ctx.fillStyle = '#e0e7ff';
         ctx.fill();
-        ctx.fillStyle = '#0f172a';
-        ctx.fillText(tierText, 70, afterNameY + 76);
+        ctx.fillStyle = '#3730a3';
+        ctx.fillText(tierLbl, badgeX + 16, idY - 3);
 
-        // Middle Right: Extra-Large Sharp QR Code
-        const qrBoxSize = 440;
-        const qrBoxX = size - 54 - qrBoxSize;
-        const qrBoxY = 200;
-        drawRoundedRect(ctx, qrBoxX, qrBoxY, qrBoxSize, qrBoxSize, 24);
+        // Compact 12-Month Stamp Strip on Bottom-Left (6 x 2)
+        const gx = 54, gy = 548, cols = 6, gap = 10;
+        const cellW = (640 - gap * (cols - 1)) / cols;
+        const cellH = 92;
+        MONTHS.forEach((m, idx) => {
+          const r = Math.floor(idx / cols);
+          const c = idx % cols;
+          const x = gx + c * (cellW + gap);
+          const y = gy + r * (cellH + gap);
+          drawRoundedRect(ctx, x, y, cellW, cellH, 10);
+          ctx.fillStyle = '#ffffff';
+          ctx.fill();
+          ctx.strokeStyle = '#94a3b8';
+          ctx.lineWidth = 3;
+          ctx.stroke();
+          ctx.fillStyle = '#1e293b';
+          ctx.font = '900 22px Inter, system-ui, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText(m.toUpperCase(), x + cellW / 2, y + 32);
+        });
+        ctx.textAlign = 'left';
+
+        // Right Column: Extra-Large High-Contrast Framed QR Code
+        const qrBoxSize = 480;
+        const qrBoxX = W - 54 - qrBoxSize;
+        const qrBoxY = 230;
+        drawRoundedRect(ctx, qrBoxX, qrBoxY, qrBoxSize, qrBoxSize, 26);
         ctx.fillStyle = '#ffffff';
         ctx.fill();
         ctx.strokeStyle = '#0f172a';
@@ -2713,41 +2919,17 @@ function doPost(e) {
 
         if (qrSource) {
           ctx.imageSmoothingEnabled = false;
-          ctx.drawImage(qrSource, qrBoxX + 26, qrBoxY + 26, qrBoxSize - 52, qrBoxSize - 52);
+          ctx.drawImage(qrSource, qrBoxX + 28, qrBoxY + 28, qrBoxSize - 56, qrBoxSize - 56);
           ctx.imageSmoothingEnabled = true;
         }
 
-        // Bottom Divider
-        ctx.strokeStyle = '#0f172a';
+        ctx.restore();
+
+        // Outer crisp card outline
+        drawRoundedRect(ctx, 12, 12, W - 24, H - 24, 40);
+        ctx.strokeStyle = '#cbd5e1';
         ctx.lineWidth = 6;
-        ctx.beginPath();
-        ctx.moveTo(50, 690);
-        ctx.lineTo(size - 50, 690);
         ctx.stroke();
-
-        // 12-Month Physical Stamp Grid (6 x 2)
-        const gridX = 54;
-        const gridY = 720;
-        const cols = 6;
-        const gap = 14;
-        const cellW = (size - 108 - gap * (cols - 1)) / cols;
-        const cellH = 98;
-
-        MONTHS.forEach((m, idx) => {
-          const r = Math.floor(idx / cols);
-          const c = idx % cols;
-          const x = gridX + c * (cellW + gap);
-          const y = gridY + r * (cellH + gap);
-          drawRoundedRect(ctx, x, y, cellW, cellH, 12);
-          ctx.strokeStyle = '#1e293b';
-          ctx.lineWidth = 4;
-          ctx.stroke();
-          ctx.fillStyle = '#0f172a';
-          ctx.font = '900 26px Inter, system-ui, sans-serif';
-          ctx.textAlign = 'center';
-          ctx.fillText(m.toUpperCase(), x + cellW / 2, y + 36);
-        });
-        ctx.textAlign = 'left';
 
         canvas.toBlob((blob) => {
           if (blob) resolve({ blob, filename: `${s.id}_${s.name.replace(/[^a-z0-9]+/gi, '_')}_Pass.png`, student: s });
@@ -2756,9 +2938,9 @@ function doPost(e) {
       });
     }
 
-    async function handleDownloadPassPng(studentId) {
+    async function handleDownloadPassPng(studentId, qrElOverride = null) {
       try {
-        const { blob, filename } = await generatePassPngBlob(studentId);
+        const { blob, filename } = await generatePassPngBlob(studentId, qrElOverride);
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;
@@ -2773,19 +2955,18 @@ function doPost(e) {
       }
     }
 
-    async function handleSharePassPng(studentId) {
+    async function handleSharePassPng(studentId, qrElOverride = null) {
       try {
-        const { blob, filename, student } = await generatePassPngBlob(studentId);
+        const { blob, filename, student } = await generatePassPngBlob(studentId, qrElOverride);
         const file = new File([blob], filename, { type: 'image/png' });
         if (navigator.canShare && navigator.canShare({ files: [file] })) {
           await navigator.share({
             title: `${student.name} — Tuition Pass`,
-            text: `Tuition Class QR Pass for ${student.name} (${student.id})`,
+            text: `Official Class QR Pass for ${student.name} (${student.id})`,
             files: [file]
           });
           showToast('Pass shared!', 'success');
         } else {
-          // Desktop / unsupported browser fallback: download PNG directly
           const url = URL.createObjectURL(blob);
           const a = document.createElement('a');
           a.href = url;
@@ -3209,6 +3390,37 @@ function doPost(e) {
         cloudPost({ action: 'deletePayment', studentId: sid, ym, logText }, true);
       });
 
+      document.querySelectorAll('.att-mode-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          attendanceTabMode = btn.dataset.attTabMode;
+          renderAttendanceSheet();
+        });
+      });
+      document.getElementById('attendance-week4-container').addEventListener('click', (e) => {
+        const deskBtn = e.target.closest('[data-open-student-desk]');
+        if (deskBtn) {
+          selectedStudentId = deskBtn.dataset.openStudentDesk;
+          switchTab('tab-checkin');
+          return;
+        }
+        const cell = e.target.closest('[data-w4-student]');
+        if (cell) {
+          markStudentAttendance(cell.dataset.w4Student, cell.dataset.w4Date, cell.dataset.w4Next);
+        }
+      });
+      document.getElementById('btn-close-enrolled-modal').addEventListener('click', closeEnrolledPassModal);
+      document.getElementById('btn-enrolled-share-png').addEventListener('click', () => {
+        if (enrolledModalStudentId) handleSharePassPng(enrolledModalStudentId, `qr-modal-target-${enrolledModalStudentId}`);
+      });
+      document.getElementById('btn-enrolled-save-png').addEventListener('click', () => {
+        if (enrolledModalStudentId) handleDownloadPassPng(enrolledModalStudentId, `qr-modal-target-${enrolledModalStudentId}`);
+      });
+      document.getElementById('btn-enrolled-open-print').addEventListener('click', () => {
+        const sid = enrolledModalStudentId;
+        closeEnrolledPassModal();
+        switchTab('tab-print');
+        if (sid) renderPrintStudio(sid);
+      });
       document.getElementById('attendance-date-input').addEventListener('change', renderAttendanceSheet);
       document.getElementById('attendance-search-input').addEventListener('input', renderAttendanceSheet);
       document.getElementById('attendance-month-dates-bar').addEventListener('click', (e) => {
@@ -3286,8 +3498,8 @@ function doPost(e) {
           resetStudentForm();
           showToast(`Enrolled ${name} (${id})`, 'success');
           cloudPost({ action: 'upsertStudent', student: newStu }, true);
-          switchTab('tab-print');
-          renderPrintStudio(id);
+          renderAll();
+          openEnrolledPassModal(id);
         }
       });
       document.getElementById('btn-cancel-edit-student').addEventListener('click', resetStudentForm);
