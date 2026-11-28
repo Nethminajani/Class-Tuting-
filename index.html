@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>Tuition Pass Pro v3.5 — Google Sheets Live Attendance & Fee Manager</title>
+  <title>Tuition Pass Pro v3.6 — Google Sheets Live Attendance & Fee Manager</title>
 
   <!-- Tailwind CSS -->
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
@@ -136,7 +136,7 @@
           <div class="min-w-0">
             <h1 class="font-extrabold text-sm sm:text-base text-white leading-tight flex items-center gap-1.5 truncate">
               <span id="header-brand-name" class="truncate">Tuition Pass Pro</span>
-              <span class="bg-emerald-500/15 text-emerald-400 text-[10px] px-1.5 py-0.5 rounded-md border border-emerald-500/30 font-bold shrink-0">v3.5</span>
+              <span class="bg-emerald-500/15 text-emerald-400 text-[10px] px-1.5 py-0.5 rounded-md border border-emerald-500/30 font-bold shrink-0">v3.6</span>
             </h1>
             <p class="text-[11px] text-slate-400 truncate">Google Sheets Live Sync</p>
           </div>
@@ -985,7 +985,7 @@
     const DEFAULT_CLOUD_URL = 'https://script.google.com/macros/s/AKfycbyE6HGgAhwUF1uhQhUrz5Mp3EwS5PU-8RuZVuy0klze57ivusXzkNrlTH2TnAU9l1Jbsg/exec';
     const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
-    const APPS_SCRIPT_CODE = `// Tuition Pass Pro v3.5 — Google Sheets Live Database Backend
+    const APPS_SCRIPT_CODE = `// Tuition Pass Pro v3.6 — Google Sheets Live Database Backend
 // Paste into Extensions > Apps Script inside your Google Sheet, then Deploy > New deployment > Web app (Anyone).
 const SECRET_PIN = '1234'; // Change this PIN and enter the same PIN in the web app
 
@@ -2955,17 +2955,54 @@ function doPost(e) {
       }
     }
 
+    async function copyPngBlobToClipboard(blob) {
+      if (navigator.clipboard && window.ClipboardItem) {
+        try {
+          await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+          return true;
+        } catch (e) {}
+      }
+      return false;
+    }
+
     async function handleSharePassPng(studentId, qrElOverride = null) {
       try {
-        const { blob, filename, student } = await generatePassPngBlob(studentId, qrElOverride);
+        const { blob, filename } = await generatePassPngBlob(studentId, qrElOverride);
         const file = new File([blob], filename, { type: 'image/png' });
         if (navigator.canShare && navigator.canShare({ files: [file] })) {
-          await navigator.share({
-            title: `${student.name} — Tuition Pass`,
-            text: `Official Class QR Pass for ${student.name} (${student.id})`,
-            files: [file]
-          });
-          showToast('Pass shared!', 'success');
+          // Pass files-only so Android/iOS WhatsApp always attaches the PNG image (never text-only)
+          await navigator.share({ files: [file] });
+          showToast('PNG pass shared!', 'success');
+          return;
+        }
+        const copied = await copyPngBlobToClipboard(blob);
+        if (copied) {
+          showToast('PNG copied! Press Ctrl+V in WhatsApp to paste the card.', 'success');
+          return;
+        }
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        showToast('PNG downloaded — attach it in WhatsApp!', 'info');
+      } catch (err) {
+        if (err && err.name === 'AbortError') return;
+        showToast('Could not share PNG — use Save PNG to attach it.', 'warn');
+      }
+    }
+
+    async function handleWhatsAppPass(studentId, qrElOverride = null) {
+      const s = appData.students.find(x => x.id === studentId);
+      if (!s) return;
+      try {
+        const { blob, filename } = await generatePassPngBlob(studentId, qrElOverride);
+        const copied = await copyPngBlobToClipboard(blob);
+        if (copied) {
+          showToast('Card PNG copied! Opening WhatsApp — just paste (Ctrl+V / Paste) & send.', 'success');
         } else {
           const url = URL.createObjectURL(blob);
           const a = document.createElement('a');
@@ -2975,12 +3012,10 @@ function doPost(e) {
           a.click();
           a.remove();
           setTimeout(() => URL.revokeObjectURL(url), 1000);
-          showToast('PNG downloaded — attach it in WhatsApp!', 'info');
+          showToast('Card PNG saved! Attach the image in WhatsApp.', 'info');
         }
-      } catch (err) {
-        if (err && err.name === 'AbortError') return;
-        showToast('Could not share PNG — try Save PNG instead', 'warn');
-      }
+      } catch (e) {}
+      window.open(getPassWaUrl(s), '_blank', 'noopener,noreferrer');
     }
 
     function renderRemindTab() {
@@ -3415,6 +3450,11 @@ function doPost(e) {
       document.getElementById('btn-enrolled-save-png').addEventListener('click', () => {
         if (enrolledModalStudentId) handleDownloadPassPng(enrolledModalStudentId, `qr-modal-target-${enrolledModalStudentId}`);
       });
+      document.getElementById('btn-enrolled-wa-direct').addEventListener('click', (e) => {
+        if (!enrolledModalStudentId) return;
+        e.preventDefault();
+        handleWhatsAppPass(enrolledModalStudentId, `qr-modal-target-${enrolledModalStudentId}`);
+      });
       document.getElementById('btn-enrolled-open-print').addEventListener('click', () => {
         const sid = enrolledModalStudentId;
         closeEnrolledPassModal();
@@ -3602,6 +3642,12 @@ function doPost(e) {
         const shBtn = e.target.closest('[data-share-pass-png]');
         if (shBtn) {
           handleSharePassPng(shBtn.dataset.sharePassPng);
+          return;
+        }
+        const waBtn = e.target.closest('[data-wa-pass-link]');
+        if (waBtn) {
+          e.preventDefault();
+          handleWhatsAppPass(waBtn.dataset.waPassLink);
         }
       });
 
