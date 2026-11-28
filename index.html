@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>Tuition Pass Pro v3.6 — Google Sheets Live Attendance & Fee Manager</title>
+  <title>Tuition Pass Pro v3.7 — Google Sheets Live Attendance & Fee Manager</title>
 
   <!-- Tailwind CSS -->
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
@@ -136,7 +136,7 @@
           <div class="min-w-0">
             <h1 class="font-extrabold text-sm sm:text-base text-white leading-tight flex items-center gap-1.5 truncate">
               <span id="header-brand-name" class="truncate">Tuition Pass Pro</span>
-              <span class="bg-emerald-500/15 text-emerald-400 text-[10px] px-1.5 py-0.5 rounded-md border border-emerald-500/30 font-bold shrink-0">v3.6</span>
+              <span class="bg-emerald-500/15 text-emerald-400 text-[10px] px-1.5 py-0.5 rounded-md border border-emerald-500/30 font-bold shrink-0">v3.7</span>
             </h1>
             <p class="text-[11px] text-slate-400 truncate">Google Sheets Live Sync</p>
           </div>
@@ -309,7 +309,7 @@
               <span class="text-[11px] text-slate-500">Tap to open</span>
             </div>
             <div class="relative">
-              <input type="text" id="quick-search-input" placeholder="Type name, ID (STU-2027-001), or phone..." class="w-full min-h-[42px] bg-slate-950 border border-slate-700 rounded-xl pl-9 pr-4 py-2.5 text-xs font-semibold text-white focus:outline-none focus:ring-2 focus:ring-indigo-500 placeholder-slate-500" />
+              <input type="text" id="quick-search-input" placeholder="Type name, Index (J2028001, EMA2028001), or phone..." class="w-full min-h-[42px] bg-slate-950 border border-slate-700 rounded-xl pl-9 pr-4 py-2.5 text-xs font-semibold text-white focus:outline-none focus:ring-2 focus:ring-indigo-500 placeholder-slate-500" />
               <i data-lucide="search" class="w-3.5 h-3.5 absolute left-3 top-3.5 text-slate-500"></i>
             </div>
             <div id="quick-search-results" class="space-y-1.5 max-h-[240px] overflow-y-auto pr-1"></div>
@@ -529,6 +529,18 @@
 
           <form id="student-form" class="space-y-3">
             <input type="hidden" id="edit-student-id" />
+            <div>
+              <div class="flex items-center justify-between mb-1">
+                <label class="block text-[11px] font-semibold text-slate-400">Student Index Number *</label>
+                <div class="flex items-center gap-1" id="index-prefix-chips">
+                  <button type="button" data-index-prefix="J" class="px-2 py-0.5 rounded-md text-[10px] font-extrabold bg-indigo-600/25 hover:bg-indigo-600/40 text-indigo-300 border border-indigo-500/40">J</button>
+                  <button type="button" data-index-prefix="EMA" class="px-2 py-0.5 rounded-md text-[10px] font-extrabold bg-sky-600/25 hover:bg-sky-600/40 text-sky-300 border border-sky-500/40">EMA</button>
+                  <button type="button" data-index-prefix="BN" class="px-2 py-0.5 rounded-md text-[10px] font-extrabold bg-emerald-600/25 hover:bg-emerald-600/40 text-emerald-300 border border-emerald-500/40">BN</button>
+                </div>
+              </div>
+              <input type="text" id="student-id-input" required placeholder="e.g. J2028001, EMA2028001, BN2028001" class="w-full min-h-[40px] bg-slate-950 border border-slate-700 text-white font-mono font-bold uppercase rounded-xl px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+              <p class="text-[10px] text-slate-500 mt-1">Tap J / EMA / BN to auto-generate next index, or type your own custom index.</p>
+            </div>
             <div>
               <label class="block text-[11px] font-semibold text-slate-400 mb-1">Full Student Name *</label>
               <input type="text" id="student-name-input" required placeholder="e.g. Kasun Perera" class="w-full min-h-[40px] bg-slate-950 border border-slate-700 text-white rounded-xl px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500" />
@@ -985,7 +997,7 @@
     const DEFAULT_CLOUD_URL = 'https://script.google.com/macros/s/AKfycbyE6HGgAhwUF1uhQhUrz5Mp3EwS5PU-8RuZVuy0klze57ivusXzkNrlTH2TnAU9l1Jbsg/exec';
     const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
-    const APPS_SCRIPT_CODE = `// Tuition Pass Pro v3.6 — Google Sheets Live Database Backend
+    const APPS_SCRIPT_CODE = `// Tuition Pass Pro v3.7 — Google Sheets Live Database Backend
 // Paste into Extensions > Apps Script inside your Google Sheet, then Deploy > New deployment > Web app (Anyone).
 const SECRET_PIN = '1234'; // Change this PIN and enter the same PIN in the web app
 
@@ -2494,16 +2506,31 @@ function doPost(e) {
       `).join('');
     }
 
-    function generateUniqueStudentId(classId) {
+    let activeIndexPrefix = 'J';
+
+    function safeDomId(str) {
+      return String(str || '').replace(/[^a-zA-Z0-9_-]/g, '_');
+    }
+
+    function generateUniqueStudentId(classId, prefixOverride = null) {
       const cls = getClassById(classId);
       const yr = (cls.name.match(/20\d{2}/) || [appData.activeYear])[0];
-      let seq = appData.students.length + 1;
+      const prefix = String(prefixOverride || activeIndexPrefix || 'J').toUpperCase();
+      let seq = 1;
       let candidate = '';
       do {
-        candidate = `STU-${yr}-${String(seq).padStart(3, '0')}`;
+        candidate = `${prefix}${yr}${String(seq).padStart(3, '0')}`;
         seq++;
       } while (appData.students.some(s => s.id.toLowerCase() === candidate.toLowerCase()));
       return candidate;
+    }
+
+    function suggestIndexIntoInput(prefixOverride = null) {
+      const editId = document.getElementById('edit-student-id').value;
+      if (editId) return;
+      const clsId = document.getElementById('student-class-input').value || (appData.classes[0] && appData.classes[0].id);
+      if (prefixOverride) activeIndexPrefix = prefixOverride;
+      document.getElementById('student-id-input').value = generateUniqueStudentId(clsId, activeIndexPrefix);
     }
 
     function renderStudentDirectory() {
@@ -2599,6 +2626,9 @@ function doPost(e) {
       const s = appData.students.find(x => x.id === studentId);
       if (!s) return;
       document.getElementById('edit-student-id').value = s.id;
+      document.getElementById('student-id-input').value = s.id;
+      document.getElementById('student-id-input').readOnly = true;
+      document.getElementById('student-id-input').classList.add('opacity-60');
       document.getElementById('student-name-input').value = s.name;
       document.getElementById('student-phone-input').value = s.phone;
       document.getElementById('student-parent-input').value = s.parentPhone || '';
@@ -2614,6 +2644,10 @@ function doPost(e) {
     function resetStudentForm() {
       document.getElementById('student-form').reset();
       document.getElementById('edit-student-id').value = '';
+      const idInp = document.getElementById('student-id-input');
+      idInp.readOnly = false;
+      idInp.classList.remove('opacity-60');
+      suggestIndexIntoInput();
       document.getElementById('student-form-title').innerHTML = '<i data-lucide="user-plus" class="w-4 h-4 text-indigo-400"></i> Enroll New Student';
       document.getElementById('btn-submit-student').innerHTML = '<i data-lucide="plus-circle" class="w-4 h-4"></i> Register &amp; Generate Pass';
       document.getElementById('btn-cancel-edit-student').classList.add('hidden');
@@ -2715,7 +2749,7 @@ function doPost(e) {
 
       grid.innerHTML = printList.map(s => `
         <div class="flex flex-col items-center gap-2">
-          ${buildDebitCardHtml(s, `qr-target-${s.id}`)}
+          ${buildDebitCardHtml(s, `qr-target-${safeDomId(s.id)}`)}
           <div class="no-print grid grid-cols-3 gap-1.5 w-full max-w-[324px]">
             <button type="button" data-download-pass-png="${escapeHtml(s.id)}" class="min-h-[36px] bg-indigo-600 hover:bg-indigo-500 text-white font-bold px-2 py-1.5 rounded-xl text-[11px] flex items-center justify-center gap-1 shadow transition-all">
               <i data-lucide="download" class="w-3.5 h-3.5"></i> Save PNG
@@ -2731,7 +2765,7 @@ function doPost(e) {
       `).join('');
 
       setTimeout(() => {
-        printList.forEach(s => renderQrIntoElement(`qr-target-${s.id}`, s.id));
+        printList.forEach(s => renderQrIntoElement(`qr-target-${safeDomId(s.id)}`, s.id));
         refreshIcons();
       }, 60);
     }
@@ -2741,11 +2775,11 @@ function doPost(e) {
       if (!s) return;
       enrolledModalStudentId = s.id;
       document.getElementById('enrolled-modal-subtitle').textContent = `${s.name} (${s.id}) — Share their debit-card QR pass directly to WhatsApp (${s.phone}).`;
-      document.getElementById('enrolled-pass-preview-wrap').innerHTML = buildDebitCardHtml(s, `qr-modal-target-${s.id}`);
+      document.getElementById('enrolled-pass-preview-wrap').innerHTML = buildDebitCardHtml(s, `qr-modal-target-${safeDomId(s.id)}`);
       document.getElementById('btn-enrolled-wa-direct').href = getPassWaUrl(s);
       document.getElementById('enrolled-pass-modal').classList.remove('hidden');
       setTimeout(() => {
-        renderQrIntoElement(`qr-modal-target-${s.id}`, s.id);
+        renderQrIntoElement(`qr-modal-target-${safeDomId(s.id)}`, s.id);
         refreshIcons();
       }, 50);
     }
@@ -2797,7 +2831,7 @@ function doPost(e) {
         const cls = getClassById(s.classId);
         const brand = (appData.brandName || 'TUITION PASS PRO').toUpperCase();
 
-        const qrContainer = document.getElementById(qrElOverride || `qr-target-${s.id}`) || document.getElementById(`qr-modal-target-${s.id}`);
+        const qrContainer = document.getElementById(qrElOverride || `qr-target-${safeDomId(s.id)}`) || document.getElementById(`qr-modal-target-${safeDomId(s.id)}`);
         const qrCanvas = qrContainer ? qrContainer.querySelector('canvas') : null;
         const qrImg = qrContainer ? qrContainer.querySelector('img') : null;
         const qrSource = qrCanvas || qrImg;
@@ -3445,15 +3479,15 @@ function doPost(e) {
       });
       document.getElementById('btn-close-enrolled-modal').addEventListener('click', closeEnrolledPassModal);
       document.getElementById('btn-enrolled-share-png').addEventListener('click', () => {
-        if (enrolledModalStudentId) handleSharePassPng(enrolledModalStudentId, `qr-modal-target-${enrolledModalStudentId}`);
+        if (enrolledModalStudentId) handleSharePassPng(enrolledModalStudentId, `qr-modal-target-${safeDomId(enrolledModalStudentId)}`);
       });
       document.getElementById('btn-enrolled-save-png').addEventListener('click', () => {
-        if (enrolledModalStudentId) handleDownloadPassPng(enrolledModalStudentId, `qr-modal-target-${enrolledModalStudentId}`);
+        if (enrolledModalStudentId) handleDownloadPassPng(enrolledModalStudentId, `qr-modal-target-${safeDomId(enrolledModalStudentId)}`);
       });
       document.getElementById('btn-enrolled-wa-direct').addEventListener('click', (e) => {
         if (!enrolledModalStudentId) return;
         e.preventDefault();
-        handleWhatsAppPass(enrolledModalStudentId, `qr-modal-target-${enrolledModalStudentId}`);
+        handleWhatsAppPass(enrolledModalStudentId, `qr-modal-target-${safeDomId(enrolledModalStudentId)}`);
       });
       document.getElementById('btn-enrolled-open-print').addEventListener('click', () => {
         const sid = enrolledModalStudentId;
@@ -3531,7 +3565,13 @@ function doPost(e) {
             cloudPost({ action: 'upsertStudent', student: s }, true);
           }
         } else {
-          const id = generateUniqueStudentId(classId);
+          const customId = (document.getElementById('student-id-input').value || '').trim().toUpperCase();
+          const id = customId || generateUniqueStudentId(classId);
+          if (appData.students.some(x => x.id.toLowerCase() === id.toLowerCase())) {
+            showToast(`Index "${id}" already exists! Please enter a unique index.`, 'error');
+            document.getElementById('student-id-input').focus();
+            return;
+          }
           const newStu = { id, name, phone, parentPhone, classId, feeTier, payments: {}, attendance: {} };
           appData.students.push(newStu);
           saveData();
@@ -3543,6 +3583,16 @@ function doPost(e) {
         }
       });
       document.getElementById('btn-cancel-edit-student').addEventListener('click', resetStudentForm);
+      document.getElementById('index-prefix-chips').addEventListener('click', (e) => {
+        const chip = e.target.closest('[data-index-prefix]');
+        if (chip) {
+          suggestIndexIntoInput(chip.dataset.indexPrefix);
+          document.getElementById('student-id-input').focus();
+        }
+      });
+      document.getElementById('student-class-input').addEventListener('change', () => {
+        suggestIndexIntoInput();
+      });
       document.getElementById('directory-search-input').addEventListener('input', renderStudentDirectory);
 
       const handleRosterClick = (e) => {
@@ -3799,6 +3849,7 @@ function doPost(e) {
       if (appData.students.length > 0) {
         selectedStudentId = appData.students[0].id;
       }
+      suggestIndexIntoInput();
       renderAll();
       refreshIcons();
       if (isCloudConfigured() && cloudConfig.unlocked) {
